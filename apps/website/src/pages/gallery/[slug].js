@@ -1,6 +1,6 @@
 import React from 'react';
 import Head from 'next/head';
-import { allContent } from '../../utils/local-content';
+import { loadSite } from '../../utils/load-site';
 import { getComponent } from '../../components/components-registry';
 import { absoluteUrl, ogImageUrl, resolveSiteUrl } from '../../utils/seo-utils';
 import { buildHeroPreload } from '../../utils/netlify-image';
@@ -84,7 +84,7 @@ export async function getStaticPaths() {
 }
 
 export async function getStaticProps({ params }) {
-  const { props: { site } } = allContent();
+  const site = await loadSite();
 
   let artwork;
   let wall;

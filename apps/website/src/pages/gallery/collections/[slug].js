@@ -1,5 +1,5 @@
 import React from 'react';
-import { allContent } from '../../../utils/local-content';
+import { loadSite } from '../../../utils/load-site';
 import DefaultBaseLayout from '../../../components/layouts/DefaultBaseLayout';
 import PageHead from '../../../components/atoms/PageHead';
 import GalleryWall from '../../../components/gallery/GalleryWall';
@@ -51,7 +51,7 @@ export async function getStaticPaths() {
 }
 
 export async function getStaticProps({ params }) {
-    const { props: { site } } = allContent();
+    const site = await loadSite();
     try {
         const { pieces, filters, collection } = await serverTrpc.gallery.wall({ collectionSlug: params.slug });
         return { props: { site: JSON.parse(JSON.stringify(site)), pieces, filters, collection }, revalidate: REVALIDATE };

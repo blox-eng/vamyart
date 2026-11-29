@@ -1,5 +1,5 @@
 import React from 'react';
-import { allContent } from '../../utils/local-content';
+import { loadSite } from '../../utils/load-site';
 import DefaultBaseLayout from '../../components/layouts/DefaultBaseLayout';
 import PageHead from '../../components/atoms/PageHead';
 import GalleryWall from '../../components/gallery/GalleryWall';
@@ -43,7 +43,7 @@ function Page({ site, pieces, filters }) {
 }
 
 export async function getStaticProps() {
-    const { props: { site } } = allContent();
+    const site = await loadSite();
     // No try: if the DB is down, ISR keeps serving the last good page (a build fails loudly).
     const { pieces, filters } = await serverTrpc.gallery.wall({});
     return { props: { site: JSON.parse(JSON.stringify(site)), pieces, filters }, revalidate: 3600 };

@@ -1,6 +1,7 @@
 import React from 'react';
 import Head from 'next/head';
 import { allContent } from '../utils/local-content';
+import { loadSite } from '../utils/load-site';
 import { getComponent } from '../components/components-registry';
 import { resolveStaticProps } from '../utils/static-props-resolvers';
 import { resolveStaticPaths } from '../utils/static-paths-resolvers';
@@ -83,6 +84,7 @@ export function getStaticPaths() {
 
 export async function getStaticProps({ params }) {
     const data = allContent();
+    data.props.site = await loadSite();
     const urlPath = '/' + (params.slug || []).join('/');
     const props = await resolveStaticProps(urlPath, data);
     if (!props) return { notFound: true, revalidate: 3600 };
