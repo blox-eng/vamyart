@@ -119,6 +119,13 @@ export const categoriesRouter = router({
     }),
 
   delete: protectedProcedure.input(z.object({ id: z.string().uuid() })).mutation(async ({ input }) => {
+    const [target] = await db.select({ slug: categories.slug }).from(categories).where(eq(categories.id, input.id));
+    if (target?.slug === PAINTINGS_SLUG) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "Paintings can't be deleted, because /gallery/ and every piece page depend on it.",
+      });
+    }
     const [counts] = await db
       .select({
         live: sql<number>`count(*) filter (where ${artworks.deletedAt} is null)::int`,

@@ -161,6 +161,16 @@ describe("categories.delete", () => {
   });
 });
 
+describe("categories.delete of Paintings", () => {
+  it("is refused, because the gallery depends on it", async () => {
+    await expect(caller.categories.delete({ id: await paintingCategoryId() })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: "Paintings can't be deleted, because /gallery/ and every piece page depend on it.",
+    });
+    expect(await paintingCategoryId()).toBeTruthy();
+  });
+});
+
 describe("categories.list", () => {
   it("counts live and deleted pieces separately", async () => {
     const c = await category("Counted");

@@ -67,7 +67,7 @@ describe("menu.get and menu.save", () => {
   it("rejects more than four items, long labels and http links", async () => {
     await expect(
       caller.menu.save({ items: [1, 2, 3, 4, 5].map((n) => page(`item ${n}`)), button: null }),
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     await expect(caller.menu.save({ items: [page("x".repeat(25))], button: null })).rejects.toThrow();
     await expect(
       caller.menu.save({
@@ -84,6 +84,21 @@ describe("menu.get and menu.save", () => {
 });
 
 describe("menu.public", () => {
+  it("drops the photography link from the seeded menu when that category is hidden", async () => {
+    await db
+      .update(siteMenu)
+      .set({ items: original!.items, button: original!.button })
+      .where(eq(siteMenu.id, 1));
+    await db.update(categories).set({ published: false }).where(eq(categories.slug, "photographs"));
+    try {
+      const resolved = await publicCaller.menu.public();
+      expect(resolved.links).toHaveLength(3);
+      expect(resolved.links.map((l) => l.label)).not.toContain("through the lens");
+    } finally {
+      await db.update(categories).set({ published: true }).where(eq(categories.slug, "photographs"));
+    }
+  });
+
   it("resolves category links and drops unpublished categories", async () => {
     const paintings = await paintingCategoryId();
     const hidden = await caller.categories.create({ title: `Hidden Menu ${Date.now()}`, kind: "photograph" });
