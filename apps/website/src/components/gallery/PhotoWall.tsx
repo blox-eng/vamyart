@@ -1,6 +1,7 @@
 import * as React from 'react';
 import type { GalleryPiece } from '@vamy/db';
 import { aspectOf } from '@vamy/db/gallery';
+import { SoldDot, soldLabel } from './SoldDot';
 import { DEFAULT_WIDTHS, netlifyImage, netlifyImageSrcSet } from '../../utils/netlify-image';
 
 const SIZES = '(min-width: 1100px) 25vw, (min-width: 640px) 33vw, 100vw';
@@ -40,7 +41,15 @@ function PhotoFrame({ piece }: { piece: GalleryPiece }) {
             </span>
             <span className="photo-caption">
                 <i>{piece.title}</i>
-                <span>{editionCaption(piece)}</span>
+                <span>
+                    {editionCaption(piece)}
+                    {piece.sold && (
+                        <span className="photo-sold">
+                            <SoldDot soldAt={piece.soldAt} className="sold-dot--photo" />
+                            {soldLabel(piece.soldAt)}
+                        </span>
+                    )}
+                </span>
             </span>
         </a>
     );

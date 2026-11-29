@@ -110,4 +110,12 @@ describe('GalleryWall photograph wall', () => {
         expect(nav).toMatch(/href="\/photographs\/collections\/seascapes\/?"/);
         expect(nav).not.toContain('/gallery/');
     });
+
+    it('marks a sold print with the sold label and dot, and leaves unsold ones plain', () => {
+        const sold = { ...prints[0], slug: 'sold-one', title: 'Sold One', sold: true, soldAt: '2026-03-14T10:00:00.000Z' };
+        const html = renderPhotos({ pieces: [sold, prints[1]] });
+        expect(html.match(/Sold in March 2026/g)).toHaveLength(2); // label text + dot aria-label
+        expect(html.match(/class="sold-dot sold-dot--photo"/g)).toHaveLength(1);
+        expect(renderPhotos({ pieces: [prints[1]] })).not.toContain('Sold');
+    });
 });

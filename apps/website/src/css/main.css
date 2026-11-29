@@ -658,6 +658,15 @@
     top: calc(100% + 4px);
     right: 0;
 }
+.photo-sold {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-top: 2px;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+}
 .wall-sold {
     display: block;
     margin-top: 2px;
