@@ -1,48 +1,14 @@
 import React from 'react';
 import { loadSite } from '../../../utils/load-site';
-import DefaultBaseLayout from '../../../components/layouts/DefaultBaseLayout';
-import PageHead from '../../../components/atoms/PageHead';
-import GalleryWall from '../../../components/gallery/GalleryWall';
-import { ogImageUrl, resolveSiteUrl } from '../../../utils/seo-utils';
-import { buildBreadcrumbJsonLd, buildCollectionJsonLd, wallItemListPieces } from '../../../utils/structured-data';
+import WallPage from '../../../components/gallery/WallPage';
 import { appRouter } from '@vamy/db/trpc';
 
 const serverTrpc = appRouter.createCaller({ userId: null });
 
 const REVALIDATE = 3600;
 
-function Page({ site, pieces, filters, collection }) {
-    const base = resolveSiteUrl(site);
-    const path = `/gallery/collections/${collection.slug}/`;
-    const description =
-        collection.seoDescription || collection.description || `${collection.title} by Maeve Vamy: ${pieces.length} piece${pieces.length === 1 ? '' : 's'}`;
-    const ogSource = collection.coverUrl ?? pieces.find((p) => p.image)?.image.url ?? null;
-    const jsonLd = [
-        buildCollectionJsonLd({
-            base,
-            name: collection.title,
-            description,
-            url: `${base}${path}`,
-            pieces: wallItemListPieces(base, pieces),
-        }),
-        buildBreadcrumbJsonLd(base, [
-            { name: 'on the wall', path: '/gallery/' },
-            { name: collection.title, path },
-        ]),
-    ];
-    return (
-        <DefaultBaseLayout page={{ __metadata: { id: `collection-${collection.slug}` } }} site={site}>
-            <PageHead
-                title={collection.seoTitle ?? collection.title}
-                description={description}
-                canonicalPath={path}
-                ogImage={ogSource ? ogImageUrl(ogSource, base) : null}
-                jsonLd={jsonLd}
-                site={site}
-            />
-            <GalleryWall pieces={pieces} filters={filters} activeSlug={collection.slug} />
-        </DefaultBaseLayout>
-    );
+function Page(props) {
+    return <WallPage {...props} />;
 }
 
 export async function getStaticPaths() {
@@ -53,8 +19,8 @@ export async function getStaticPaths() {
 export async function getStaticProps({ params }) {
     const site = await loadSite();
     try {
-        const { pieces, filters, collection } = await serverTrpc.gallery.wall({ collectionSlug: params.slug });
-        return { props: { site: JSON.parse(JSON.stringify(site)), pieces, filters, collection }, revalidate: REVALIDATE };
+        const { pieces, filters, collection, category } = await serverTrpc.gallery.wall({ collectionSlug: params.slug });
+        return { props: { site: JSON.parse(JSON.stringify(site)), pieces, filters, collection, category }, revalidate: REVALIDATE };
     } catch (err) {
         // Unknown or hidden collection: 404 now, but it may be published later.
         if (err?.code === 'NOT_FOUND') return { notFound: true, revalidate: REVALIDATE };

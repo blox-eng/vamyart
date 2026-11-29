@@ -9,6 +9,7 @@ import { seoGenerateTitle, seoGenerateMetaTags, seoGenerateMetaDescription, seoG
 import { buildHeroPreload } from '../utils/netlify-image';
 import { buildWebsiteJsonLd, buildPersonJsonLd, buildStoreJsonLd, siteSameAs } from '../utils/structured-data';
 import JsonLd from '../components/atoms/JsonLd';
+import WallPage from '../components/gallery/WallPage';
 import { appRouter } from '@vamy/db/trpc';
 import { aspectOf } from '@vamy/db/gallery';
 import { LANDING_WIDTHS, landingImageSizes } from '../utils/slider-loop';
@@ -18,6 +19,7 @@ const serverTrpc = appRouter.createCaller({ userId: null });
 
 
 function Page(props) {
+    if (props.wall) return <WallPage site={props.site} {...props.wall} />;
     const { page, site } = props;
     const { modelName } = page.__metadata;
     if (!modelName) {
@@ -72,14 +74,34 @@ function Page(props) {
     );
 }
 
-export function getStaticPaths() {
+export async function getStaticPaths() {
     const data = allContent();
     const paths = resolveStaticPaths(data);
     // Exclude paths handled by dedicated page files
     const filtered = paths.filter(
         (p) => p !== "/get-a-piece" && p !== "/gallery" && !p.startsWith("/gallery/")
     );
-    return { paths: filtered, fallback: 'blocking' };
+    // If this throws at build, let it: an empty list would silently drop every wall.
+    const { walls, collections } = await serverTrpc.gallery.paths();
+    const wallPaths = walls.filter((w) => w !== '/gallery/');
+    const collectionPaths = collections
+        .filter((c) => c.categorySlug !== 'gallery')
+        .map((c) => `/${c.categorySlug}/collections/${c.collectionSlug}/`);
+    return { paths: [...filtered, ...wallPaths, ...collectionPaths], fallback: 'blocking' };
+}
+
+// The content page always wins; only a path with no content page may be a category wall.
+async function resolveWall(slug, site) {
+    const [category, segment, collectionSlug, ...rest] = slug;
+    const isWall = slug.length === 1 || (slug.length === 3 && segment === 'collections');
+    if (!isWall || rest.length || category === 'gallery') return null;
+    try {
+        const wall = await serverTrpc.gallery.wall({ categorySlug: category, collectionSlug });
+        return { site: JSON.parse(JSON.stringify(site)), wall };
+    } catch (err) {
+        if (err?.code === 'NOT_FOUND') return null;
+        throw err;
+    }
 }
 
 export async function getStaticProps({ params }) {
@@ -87,7 +109,11 @@ export async function getStaticProps({ params }) {
     data.props.site = await loadSite();
     const urlPath = '/' + (params.slug || []).join('/');
     const props = await resolveStaticProps(urlPath, data);
-    if (!props) return { notFound: true, revalidate: 3600 };
+    if (!props) {
+        const wall = await resolveWall(params.slug || [], data.props.site);
+        if (!wall) return { notFound: true, revalidate: 3600 };
+        return { props: wall, revalidate: 3600 };
+    }
 
     // Homepage: inject the active banner and the landing slider's pieces server-side.
     if (urlPath === '/') {

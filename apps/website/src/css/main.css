@@ -604,6 +604,45 @@
 .wall-tile:focus-visible .wall-title {
     opacity: 1;
 }
+/* Photograph wall: matted prints in an even grid, captions always shown. */
+.photo-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 40px 34px;
+    align-items: start;
+}
+.photo-frame {
+    display: block;
+}
+.photo-frame:focus-visible {
+    outline: 1px solid var(--accent);
+    outline-offset: 2px;
+}
+.photo-mat {
+    display: block;
+    padding: 14px;
+    background: var(--bg);
+    outline: 1px solid rgb(31 26 30 / 0.18);
+    outline-offset: -1px;
+}
+.photo-mat img {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+.photo-caption {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 10px;
+    font-family: theme('fontFamily.serif');
+    font-size: 14px;
+    line-height: 1.4;
+}
+.photo-caption span {
+    color: var(--muted);
+    text-align: right;
+}
 /* Sold: a red dot on the wall just outside the painting's bottom-right corner (#37).
    Hovering it shows when the piece sold. */
 .sold-dot {

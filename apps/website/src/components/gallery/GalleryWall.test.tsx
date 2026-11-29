@@ -17,8 +17,19 @@ const filters = [
 // next/link applies trailingSlash only inside a Next build, so filter hrefs are matched without it here.
 const currentHref = (html: string) => html.match(/<a aria-current="page" href="([^"]*)"/)?.[1]?.replace(/\/?$/, '/');
 
+const paintings = { kind: 'painting' as const, heading: 'on the wall', wallPath: '/gallery/' };
+const photographs = { kind: 'photograph' as const, heading: 'photographs', wallPath: '/photographs/' };
+const prints: GalleryPiece[] = [
+    { ...pieces[0], slug: 'fog-study', title: 'Fog Study', year: 2025, editionSize: 10 },
+    { ...pieces[0], slug: 'dune', title: 'Dune', year: 2024, editionSize: null },
+    { ...pieces[0], slug: 'harbour', title: 'Harbour', year: null, editionSize: 5 },
+    { ...pieces[0], slug: 'salt', title: 'Salt', year: null, editionSize: null },
+];
+
 const render = (props: Partial<React.ComponentProps<typeof GalleryWall>> = {}) =>
-    renderToString(<GalleryWall pieces={pieces} filters={filters} activeSlug={null} {...props} />);
+    renderToString(<GalleryWall pieces={pieces} filters={filters} activeSlug={null} category={paintings} {...props} />);
+const renderPhotos = (props: Partial<React.ComponentProps<typeof GalleryWall>> = {}) =>
+    render({ pieces: prints, category: photographs, ...props });
 
 describe('GalleryWall server render', () => {
     it('renders one h1 and three column variants', () => {
@@ -64,5 +75,39 @@ describe('GalleryWall server render', () => {
         expect(dots).toHaveLength(3);
         expect(dots[0]).toContain('aria-label="Sold in March 2026"');
         expect(html.match(/<span class="wall-sold">Sold in March 2026<\/span>/g)).toHaveLength(3);
+    });
+
+    it('uses the category heading for the wall title', () => {
+        expect(renderPhotos()).toContain('>photographs</h1>');
+    });
+
+    it('renders no captions on the painting wall', () => {
+        expect(render()).not.toContain('wall-caption');
+        expect(render()).toContain('wall-grid');
+    });
+});
+
+describe('GalleryWall photograph wall', () => {
+    it('hangs prints in one matted grid, not masonry columns', () => {
+        const html = renderPhotos();
+        expect(html).toContain('photo-grid');
+        expect(html).not.toContain('wall-col');
+        expect(html.match(/<a href="\/gallery\/fog-study\/"/g)).toHaveLength(1);
+    });
+
+    it('captions each print with the title in italic and its year and edition', () => {
+        const html = renderPhotos();
+        expect(html).toContain('<i>Fog Study</i>');
+        expect(html).toContain('2025 · edition of 10');
+        expect(html).toContain('2024 · open edition');
+        expect(html).toContain('>edition of 5<');
+        expect(html).toContain('>open edition<');
+    });
+
+    it('links filters to the photograph wall', () => {
+        const nav = renderPhotos().match(/<nav aria-label="Collections"[^]*?<\/nav>/)?.[0] ?? '';
+        expect(nav).toMatch(/href="\/photographs\/?"/);
+        expect(nav).toMatch(/href="\/photographs\/collections\/seascapes\/?"/);
+        expect(nav).not.toContain('/gallery/');
     });
 });

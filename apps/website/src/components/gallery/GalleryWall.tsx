@@ -5,9 +5,11 @@ import { aspectOf } from '@vamy/db/gallery';
 import { DEFAULT_WIDTHS, netlifyImage, netlifyImageSrcSet } from '../../utils/netlify-image';
 import { distributeColumns } from '../../utils/masonry';
 import { SoldDot, soldLabel } from './SoldDot';
+import PhotoWall from './PhotoWall';
 
 type Filter = { slug: string; title: string };
-type Props = { pieces: GalleryPiece[]; filters: Filter[]; activeSlug: string | null };
+type Category = { kind: 'painting' | 'photograph'; heading: string; wallPath: string };
+type Props = { pieces: GalleryPiece[]; filters: Filter[]; activeSlug: string | null; category: Category };
 
 // One server-rendered layout per breakpoint; CSS shows exactly one, so the wall
 // never reflows after hydration. Hidden copies are lazy, so they never load.
@@ -17,10 +19,10 @@ const VARIANTS = [
     { columns: 4, className: 'wall-grid wall--c4', sizes: 'calc(25vw - 25px)' },
 ];
 
-export default function GalleryWall({ pieces = [], filters = [], activeSlug }: Props) {
+export default function GalleryWall({ pieces = [], filters = [], activeSlug, category }: Props) {
     const shown = pieces.filter((p) => p.image);
     const aspects = shown.map((p) => aspectOf(p.image!));
-    const heading = activeSlug ? filters.find((f) => f.slug === activeSlug)?.title ?? '' : 'on the wall';
+    const heading = activeSlug ? filters.find((f) => f.slug === activeSlug)?.title ?? '' : category.heading;
 
     return (
         <main id="main" className="wall">
@@ -28,18 +30,21 @@ export default function GalleryWall({ pieces = [], filters = [], activeSlug }: P
                 <h1 className="wall-heading">{heading}</h1>
                 {filters.length > 0 && (
                     <nav aria-label="Collections" className="wall-filters">
-                        <FilterLink href="/gallery/" active={activeSlug === null}>
+                        <FilterLink href={category.wallPath} active={activeSlug === null}>
                             all
                         </FilterLink>
                         {filters.map((f) => (
-                            <FilterLink key={f.slug} href={`/gallery/collections/${f.slug}/`} active={f.slug === activeSlug}>
+                            <FilterLink key={f.slug} href={`${category.wallPath}collections/${f.slug}/`} active={f.slug === activeSlug}>
                                 {f.title}
                             </FilterLink>
                         ))}
                     </nav>
                 )}
             </header>
-            {VARIANTS.map((v) => (
+            {category.kind === 'photograph' ? (
+                <PhotoWall pieces={shown} />
+            ) : (
+                VARIANTS.map((v) => (
                 <div key={v.columns} className={v.className}>
                     {distributeColumns(aspects, v.columns).map((column, c) => (
                         <div key={c} className="wall-col">
@@ -49,7 +54,8 @@ export default function GalleryWall({ pieces = [], filters = [], activeSlug }: P
                         </div>
                     ))}
                 </div>
-            ))}
+            ))
+            )}
         </main>
     );
 }
