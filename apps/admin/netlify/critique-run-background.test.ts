@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 vi.mock("@vamy/db/critique-run", () => ({ runCritique: vi.fn(async () => undefined) }));
 
-import handler from "./critique-run-background.mjs";
+import handler from "./functions/critique-run-background.mjs";
 import { runCritique } from "@vamy/db/critique-run";
 
 const request = (authorization?: string, body: string = JSON.stringify({ runId: "run-1" })) =>
