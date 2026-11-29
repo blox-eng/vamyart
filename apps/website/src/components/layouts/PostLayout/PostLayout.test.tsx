@@ -85,9 +85,9 @@ describe('PostLayout, painting', () => {
         expect(html).not.toContain('photo-mat');
         expect(html).not.toContain('edition');
     });
-    it('links back to the paintings wall', () => {
-        expect(html).toContain('href="/gallery"');
-        expect(html).toMatch(/<span aria-hidden="true">←<\/span> back to (<!-- -->)?on the wall/);
+    it('keeps the back link it always had', () => {
+        expect(html).toContain('<a class="inline-flex items-center gap-1 text-xs uppercase tracking-widest text-faint hover:text-muted transition-colors" href="/gallery"><span aria-hidden="true">←</span> Back to gallery</a>');
+        expect(html).not.toContain('back to on the wall');
         expect(html).toContain('href="/gallery/collections/mist"');
     });
 });

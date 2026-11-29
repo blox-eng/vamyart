@@ -73,10 +73,14 @@ export default function PostLayout(props) {
                         {/* Right column — details */}
                         <div className="space-y-6">
                             <Link
-                                href={category.wallPath}
+                                href={isPhotograph ? category.wallPath : '/gallery'}
                                 className="inline-flex items-center gap-1 text-xs uppercase tracking-widest text-faint hover:text-muted transition-colors"
                             >
-                                <span aria-hidden="true">←</span> back to {category.heading}
+                                {isPhotograph ? (
+                                    <><span aria-hidden="true">←</span> back to {category.heading}</>
+                                ) : (
+                                    <><span aria-hidden="true">←</span> Back to gallery</>
+                                )}
                             </Link>
                             <h1 {...(enableAnnotations && { 'data-sb-field-path': 'title' })}>{title}</h1>
                             {isPhotograph ? (
