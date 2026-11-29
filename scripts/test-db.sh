@@ -22,4 +22,8 @@ echo "test database: $DATABASE_URL"
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f "$root/packages/db/scripts/test-bootstrap.sql"
 (cd "$root/packages/db" && pnpm exec drizzle-kit migrate)
 
-"$@"
+# Run with a clean environment: the shell may export live keys (Resend, Stripe,
+# Buttondown) and the production DATABASE_URL. Tests must never reach them.
+env -i PATH="$PATH" HOME="$HOME" TERM="${TERM:-dumb}" \
+  DATABASE_URL="$DATABASE_URL" NEXT_PUBLIC_SUPABASE_URL="$NEXT_PUBLIC_SUPABASE_URL" \
+  "$@"
