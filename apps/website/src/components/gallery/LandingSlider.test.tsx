@@ -5,9 +5,9 @@ import type { GalleryPiece } from '@vamy/db';
 import LandingSlider from './LandingSlider';
 
 const pieces: GalleryPiece[] = [
-    { slug: 'silence', title: 'Silence', sold: false, soldAt: null, excerpt: 'A bone sky over aubergine land', medium: 'Oil', image: { url: 'https://cdn.test/a.jpg', width: 1600, height: 2000, alt: 'Silence, Oil, by Maeve Vamy' } },
-    { slug: 'tide', title: 'Tide', sold: true, soldAt: '2026-03-14T10:00:00.000Z', excerpt: '  ', medium: null, image: { url: 'https://cdn.test/b.jpg', width: null, height: null, alt: 'Tide, by Maeve Vamy' } },
-    { slug: 'unseen', title: 'Unseen', sold: false, soldAt: null, excerpt: null, medium: null, image: null },
+    { slug: 'silence', title: 'Silence', year: null, editionSize: null, sold: false, soldAt: null, excerpt: 'A bone sky over aubergine land', medium: 'Oil', image: { url: 'https://cdn.test/a.jpg', width: 1600, height: 2000, alt: 'Silence, Oil, by Maeve Vamy' } },
+    { slug: 'tide', title: 'Tide', year: null, editionSize: null, sold: true, soldAt: '2026-03-14T10:00:00.000Z', excerpt: '  ', medium: null, image: { url: 'https://cdn.test/b.jpg', width: null, height: null, alt: 'Tide, by Maeve Vamy' } },
+    { slug: 'unseen', title: 'Unseen', year: null, editionSize: null, sold: false, soldAt: null, excerpt: null, medium: null, image: null },
 ];
 
 const render = (p: GalleryPiece[]) => renderToString(<LandingSlider pieces={p} contactEmail="maeve@vamy.art" />);

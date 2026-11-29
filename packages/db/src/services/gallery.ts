@@ -12,6 +12,7 @@ export type OrderCollection = {
 
 export type OrderPiece = {
   id: string;
+  categoryId: string;
   published: boolean;
   deleted: boolean;
   sortOrder: number;
@@ -83,4 +84,12 @@ export function pieceAltText(p: { altText: string | null; title: string; medium:
   const title = p.title.trim();
   const medium = p.medium?.trim();
   return medium ? `${title}, ${medium}, by ${ARTIST}` : `${title}, by ${ARTIST}`;
+}
+
+export function wallHeading(
+  menuItems: Array<{ label: string; target: { type: string; id?: string } }>,
+  category: { id: string; title: string }
+): string {
+  const item = menuItems.find((i) => i.target.type === "category" && i.target.id === category.id);
+  return item?.label ?? category.title;
 }

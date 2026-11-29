@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { createCaller } from "../root";
 import { db } from "../../client";
-import { artworks, artworkImages, artworkCollections, collections } from "../../schema";
+import { artworks, artworkImages, artworkCollections, collections, categories } from "../../schema";
 import { paintingCategoryId } from "../../test-utils/category";
 
 const caller = createCaller({ db, userId: "test-admin" } as const);
@@ -10,9 +10,19 @@ const suffix = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
 const slug = (s: string) => `${s}-${suffix}`;
 const artworkIds: string[] = [];
 const collectionIds: string[] = [];
+const categoryIds: string[] = [];
+let photoCategoryId: string;
+let photoSlug: string;
 
 beforeAll(async () => {
   const categoryId = await paintingCategoryId();
+  photoSlug = slug("photos");
+  const [photoCategory] = await db
+    .insert(categories)
+    .values({ slug: photoSlug, title: `Photos ${suffix}`, kind: "photograph", published: true, sortOrder: 50 })
+    .returning();
+  photoCategoryId = photoCategory.id;
+  categoryIds.push(photoCategory.id);
   const [first, second, hidden, offPiece] = await db
     .insert(artworks)
     .values([
@@ -23,6 +33,19 @@ beforeAll(async () => {
     ])
     .returning();
   artworkIds.push(first.id, second.id, hidden.id, offPiece.id);
+  const [photo] = await db
+    .insert(artworks)
+    .values({
+      slug: slug("g-photo"),
+      title: "E photo",
+      categoryId: photoCategoryId,
+      published: true,
+      sortOrder: 3,
+      editionSize: 5,
+      year: 2024,
+    })
+    .returning();
+  artworkIds.push(photo.id);
   await db.insert(artworkImages).values({
     artworkId: first.id,
     storagePath: `test/${suffix}.jpg`,
@@ -31,26 +54,30 @@ beforeAll(async () => {
     height: 1250,
   });
 
-  const [on, off, draftOnly] = await db
+  const [on, off, draftOnly, photoOnly] = await db
     .insert(collections)
     .values([
       { slug: slug("g-on"), title: `On ${suffix}`, published: true, onLanding: true, sortOrder: -100 },
       { slug: slug("g-off"), title: `Off ${suffix}`, published: true, onLanding: false, sortOrder: -99 },
       { slug: slug("g-draftonly"), title: `Draft only ${suffix}`, published: true, sortOrder: -98 },
+      { slug: slug("g-photoonly"), title: `Photo only ${suffix}`, published: true, sortOrder: -97 },
     ])
     .returning();
-  collectionIds.push(on.id, off.id, draftOnly.id);
+  collectionIds.push(on.id, off.id, draftOnly.id, photoOnly.id);
   await db.insert(artworkCollections).values([
     { collectionId: on.id, artworkId: first.id, sortOrder: 0 },
     { collectionId: on.id, artworkId: second.id, sortOrder: 1 },
     { collectionId: off.id, artworkId: offPiece.id, sortOrder: 0 },
     { collectionId: draftOnly.id, artworkId: hidden.id, sortOrder: 0 },
+    { collectionId: on.id, artworkId: photo.id, sortOrder: 2 },
+    { collectionId: photoOnly.id, artworkId: photo.id, sortOrder: 0 },
   ]);
 });
 
 afterAll(async () => {
   if (collectionIds.length) await db.delete(collections).where(inArray(collections.id, collectionIds));
   if (artworkIds.length) await db.delete(artworks).where(inArray(artworks.id, artworkIds));
+  if (categoryIds.length) await db.delete(categories).where(inArray(categories.id, categoryIds));
 });
 
 describe("gallery router", () => {
@@ -89,5 +116,78 @@ describe("gallery router", () => {
     const { pieces } = await caller.gallery.wall({ collectionSlug: slug("g-on") });
     expect(pieces[0].image).toMatchObject({ width: 1000, height: 1250 });
     expect(pieces[1].image).toBeNull();
+  });
+
+  it("the default wall is gallery and excludes photographs", async () => {
+    const { pieces, category } = await caller.gallery.wall({});
+    expect(category.slug).toBe("gallery");
+    expect(pieces.map((p) => p.slug)).not.toContain(slug("g-photo"));
+    const explicit = await caller.gallery.wall({ categorySlug: "gallery", collectionSlug: slug("g-on") });
+    expect(explicit.pieces.map((p) => p.slug)).toEqual([slug("g-first"), slug("g-second")]);
+  });
+
+  it("a photograph wall lists only photographs, and only its collections as filters", async () => {
+    const { pieces, filters } = await caller.gallery.wall({ categorySlug: photoSlug });
+    expect(pieces.map((p) => p.slug)).toEqual([slug("g-photo")]);
+    expect(filters.map((f) => f.slug)).toEqual(expect.arrayContaining([slug("g-on"), slug("g-photoonly")]));
+    expect(filters.map((f) => f.slug)).not.toContain(slug("g-off"));
+    const inCollection = await caller.gallery.wall({ categorySlug: photoSlug, collectionSlug: slug("g-on") });
+    expect(inCollection.pieces.map((p) => p.slug)).toEqual([slug("g-photo")]);
+  });
+
+  it("a collection with none of this category's pieces is NOT_FOUND on that wall", async () => {
+    await expect(caller.gallery.wall({ categorySlug: photoSlug, collectionSlug: slug("g-off") })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+    await expect(caller.gallery.wall({ categorySlug: "gallery", collectionSlug: slug("g-photoonly") })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+  });
+
+  it("an unknown category is NOT_FOUND", async () => {
+    await expect(caller.gallery.wall({ categorySlug: "nope-" + suffix })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("returns the category with its heading, seo and wall path", async () => {
+    const gallery = (await caller.gallery.wall({})).category;
+    expect(gallery).toMatchObject({ slug: "gallery", kind: "painting", heading: "on the wall", wallPath: "/gallery/" });
+    const photos = (await caller.gallery.wall({ categorySlug: photoSlug })).category;
+    expect(photos).toMatchObject({ title: `Photos ${suffix}`, heading: `Photos ${suffix}`, wallPath: `/${photoSlug}/`, kind: "photograph" });
+  });
+
+  it("carries edition size and year on each piece", async () => {
+    const { pieces } = await caller.gallery.wall({ categorySlug: photoSlug });
+    expect(pieces[0]).toMatchObject({ editionSize: 5, year: 2024 });
+  });
+
+  it("a hidden category is NOT_FOUND and its pieces leave the landing and the default wall", async () => {
+    await db.update(categories).set({ published: false }).where(eq(categories.id, photoCategoryId));
+    try {
+      await expect(caller.gallery.wall({ categorySlug: photoSlug })).rejects.toMatchObject({ code: "NOT_FOUND" });
+      expect((await caller.gallery.landing()).map((p) => p.slug)).not.toContain(slug("g-photo"));
+      const paths = await caller.gallery.paths();
+      expect(paths.walls).not.toContain(`/${photoSlug}/`);
+      expect(paths.collections.filter((c) => c.categorySlug === photoSlug)).toEqual([]);
+    } finally {
+      await db.update(categories).set({ published: true }).where(eq(categories.id, photoCategoryId));
+    }
+  });
+
+  it("the landing mixes categories", async () => {
+    expect((await caller.gallery.landing()).map((p) => p.slug)).toContain(slug("g-photo"));
+  });
+
+  it("paths lists published walls and per-wall collections", async () => {
+    const paths = await caller.gallery.paths();
+    expect(paths.walls).toEqual(expect.arrayContaining(["/gallery/", `/${photoSlug}/`]));
+    expect(paths.collections).toEqual(
+      expect.arrayContaining([
+        { categorySlug: "gallery", collectionSlug: slug("g-on") },
+        { categorySlug: photoSlug, collectionSlug: slug("g-on") },
+        { categorySlug: photoSlug, collectionSlug: slug("g-photoonly") },
+      ]),
+    );
+    expect(paths.collections).not.toContainEqual({ categorySlug: "gallery", collectionSlug: slug("g-photoonly") });
+    expect(paths.collections).not.toContainEqual({ categorySlug: photoSlug, collectionSlug: slug("g-off") });
   });
 });
