@@ -3,6 +3,7 @@ import { inArray } from "drizzle-orm";
 import { createCaller } from "../root";
 import { db } from "../../client";
 import { artworks, artworkImages, artworkCollections, collections } from "../../schema";
+import { paintingCategoryId } from "../../test-utils/category";
 
 const caller = createCaller({ db, userId: "test-admin" } as const);
 const suffix = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
@@ -11,13 +12,14 @@ const artworkIds: string[] = [];
 const collectionIds: string[] = [];
 
 beforeAll(async () => {
+  const categoryId = await paintingCategoryId();
   const [first, second, hidden, offPiece] = await db
     .insert(artworks)
     .values([
-      { slug: slug("g-first"), title: "A first", published: true, sortOrder: 0 },
-      { slug: slug("g-second"), title: "B second", published: true, sortOrder: 1 },
-      { slug: slug("g-hidden"), title: "C hidden", published: false },
-      { slug: slug("g-offpiece"), title: "D off landing", published: true, sortOrder: 2 },
+      { slug: slug("g-first"), title: "A first", categoryId, published: true, sortOrder: 0 },
+      { slug: slug("g-second"), title: "B second", categoryId, published: true, sortOrder: 1 },
+      { slug: slug("g-hidden"), title: "C hidden", categoryId, published: false },
+      { slug: slug("g-offpiece"), title: "D off landing", categoryId, published: true, sortOrder: 2 },
     ])
     .returning();
   artworkIds.push(first.id, second.id, hidden.id, offPiece.id);

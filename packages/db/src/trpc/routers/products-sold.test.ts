@@ -3,6 +3,7 @@ import { inArray } from "drizzle-orm";
 import { createCaller } from "../root";
 import { db } from "../../client";
 import { productVariants, products, artworks } from "../../schema";
+import { paintingCategoryId } from "../../test-utils/category";
 
 const ctx = { db, userId: "test-admin" } as const;
 
@@ -13,7 +14,7 @@ const createdVariantIds: string[] = [];
 async function seedVariant() {
   const [aw] = await db
     .insert(artworks)
-    .values({ slug: `sold-${Date.now()}-${Math.random()}`, title: "T" })
+    .values({ slug: `sold-${Date.now()}-${Math.random()}`, title: "T", categoryId: await paintingCategoryId() })
     .returning();
   const [p] = await db.insert(products).values({ artworkId: aw.id, productType: "print", name: "P" }).returning();
   const [v] = await db

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { eq, and, ne, inArray } from "drizzle-orm";
+import { eq, and, ne, inArray, asc } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { router, publicProcedure, protectedProcedure } from "../index";
 import { db } from "../../client";
@@ -7,8 +7,19 @@ import { pieceAltText } from "../../services/gallery";
 import { isPieceSold, pieceSoldAt } from "../../services/variant-sold";
 import { orientationOf, parseDimensionsCm } from "../../services/dimensions";
 import { publicProducts } from "../../services/public-products";
-import { artworks, products, productVariants, orders, auctions } from "../../schema";
+import { artworks, categories, products, productVariants, orders, auctions } from "../../schema";
 import { publicPalette } from "../../services/public-palette";
+
+async function firstPaintingCategoryId(): Promise<string> {
+  const [row] = await db
+    .select({ id: categories.id })
+    .from(categories)
+    .where(eq(categories.kind, "painting"))
+    .orderBy(asc(categories.sortOrder), asc(categories.title))
+    .limit(1);
+  if (!row) throw new TRPCError({ code: "BAD_REQUEST", message: "Create a painting category first." });
+  return row.id;
+}
 
 export function slugify(input: string): string {
   return input
@@ -72,8 +83,9 @@ export const artworksRouter = router({
   }),
 
   create: protectedProcedure
-    .input(z.object(contentFields))
+    .input(z.object(contentFields).extend({ categoryId: z.string().uuid().optional() }))
     .mutation(async ({ input }) => {
+      const categoryId = input.categoryId ?? (await firstPaintingCategoryId());
       const slug = slugify(input.slug ?? input.title);
       if (!slug) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Could not derive a slug from the title." });
@@ -84,6 +96,7 @@ export const artworksRouter = router({
         .values({
           slug,
           title: input.title,
+          categoryId,
           year: input.year ?? null,
           medium: input.medium ?? null,
           dimensions: input.dimensions ?? null,

@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { createCaller } from "../root";
 import { db } from "../../client";
 import { contacts, inquiries, bids, auctions, artworks } from "../../schema";
+import { paintingCategoryId } from "../../test-utils/category";
 
 const ctx = { db, userId: "test-admin" } as const;
 
@@ -18,7 +19,7 @@ beforeAll(async () => {
     pieceInterest: "Aurora",
     message: "interested",
   });
-  const [aw] = await db.insert(artworks).values({ slug: `crm-${Date.now()}-${Math.random()}`, title: "Aurora" }).returning();
+  const [aw] = await db.insert(artworks).values({ slug: `crm-${Date.now()}-${Math.random()}`, title: "Aurora", categoryId: await paintingCategoryId() }).returning();
   artworkId = aw.id;
   const [auc] = await db
     .insert(auctions)
