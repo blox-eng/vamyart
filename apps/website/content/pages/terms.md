@@ -9,7 +9,7 @@ sections:
       color: text-dark
     subtitle: ''
     text: >
-      **Last Updated: 27.11.2026**
+      **Last Updated: 29.11.2026**
 
 
       These Terms and Conditions govern the purchase of 
