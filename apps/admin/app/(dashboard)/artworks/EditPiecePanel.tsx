@@ -5,6 +5,7 @@ import { trpc } from "../../../lib/trpc";
 import { useToast } from "@/components/ui/toast";
 import { revalidatePaths } from "@/lib/revalidate";
 import { pieceRevalidatePaths } from "@/lib/revalidate-paths";
+import { useWallPaths } from "@/lib/use-wall-paths";
 import { seoHints } from "@/lib/seo-hints";
 
 type Artwork = {
@@ -23,6 +24,7 @@ export function EditPiecePanel({ artwork, primaryImageAlt, onChanged, onDeleted 
   const toast = useToast();
   const { data: collectionList } = trpc.collections.list.useQuery();
   const collectionSlugs = (collectionList ?? []).map((c) => c.slug);
+  const wallPaths = useWallPaths();
   const [form, setForm] = useState(artwork);
   const [confirmDelete, setConfirmDelete] = useState(false);
   // Reset only when another piece is picked: a refetch after a collection toggle must not wipe unsaved edits.
@@ -30,7 +32,7 @@ export function EditPiecePanel({ artwork, primaryImageAlt, onChanged, onDeleted 
 
   const update = trpc.artworks.update.useMutation({
     onSuccess: async () => {
-      await revalidatePaths(pieceRevalidatePaths(form.slug, collectionSlugs));
+      await revalidatePaths(pieceRevalidatePaths(form.slug, collectionSlugs, wallPaths));
       toast("Piece updated", "success");
       onChanged();
     },
@@ -38,7 +40,7 @@ export function EditPiecePanel({ artwork, primaryImageAlt, onChanged, onDeleted 
   });
   const del = trpc.artworks.delete.useMutation({
     onSuccess: async () => {
-      await revalidatePaths(pieceRevalidatePaths(form.slug, collectionSlugs));
+      await revalidatePaths(pieceRevalidatePaths(form.slug, collectionSlugs, wallPaths));
       toast("Piece deleted", "success");
       onDeleted();
     },
@@ -48,7 +50,7 @@ export function EditPiecePanel({ artwork, primaryImageAlt, onChanged, onDeleted 
   const membership = trpc.collections.setMembership.useMutation({
     onSuccess: async (_data, vars) => {
       const slug = collectionList?.find((c) => c.id === vars.collectionId)?.slug;
-      await revalidatePaths(pieceRevalidatePaths(artwork.slug, slug ? [slug] : []));
+      await revalidatePaths(pieceRevalidatePaths(artwork.slug, slug ? [slug] : [], wallPaths));
       toast(vars.member ? "Added to collection" : "Removed from collection", "success");
       onChanged();
     },

@@ -6,6 +6,7 @@ import { useToast } from "@/components/ui/toast";
 import { SkeletonTable } from "@/components/ui/skeleton";
 import { revalidatePaths } from "@/lib/revalidate";
 import { pieceRevalidatePaths } from "@/lib/revalidate-paths";
+import { useWallPaths } from "@/lib/use-wall-paths";
 import { pieceLabel } from "@/lib/piece-label";
 import { createClient } from "@/lib/supabase/client";
 import { NewPieceForm } from "./NewPieceForm";
@@ -36,13 +37,14 @@ export default function ArtworksPage() {
   const toast = useToast();
   const { data: collectionList } = trpc.collections.list.useQuery();
   const collectionSlugs = (collectionList ?? []).map((c) => c.slug);
+  const wallPaths = useWallPaths();
 
   const { data: productList, refetch, isLoading: productsLoading } = trpc.products.listAll.useQuery();
   const { data: artworkList, refetch: refetchArtworks } = trpc.artworks.list.useQuery();
   const { data: shippingMethodsList, isLoading: shippingMethodsLoading } = trpc.shippingMethods.list.useQuery();
   const setFeatured = trpc.products.setFeatured.useMutation({
     onSuccess: async () => {
-      await revalidatePaths(pieceRevalidatePaths(null, collectionSlugs));
+      await revalidatePaths(pieceRevalidatePaths(null, collectionSlugs, wallPaths));
       refetch();
       toast("featured updated", "success");
     },
@@ -55,7 +57,7 @@ export default function ArtworksPage() {
   });
 
   const reorder = trpc.artworks.reorder.useMutation({
-    onSuccess: async () => { await revalidatePaths(pieceRevalidatePaths(null, collectionSlugs)); refetchArtworks(); toast("Order updated", "success"); },
+    onSuccess: async () => { await revalidatePaths(pieceRevalidatePaths(null, collectionSlugs, wallPaths)); refetchArtworks(); toast("Order updated", "success"); },
     onError: () => toast("Failed to reorder", "error"),
   });
 
@@ -67,7 +69,7 @@ export default function ArtworksPage() {
         p.variants.some((v: any) => v.id === vars.id)
       );
       const slug = editedProduct?.artwork?.slug;
-      await revalidatePaths(pieceRevalidatePaths(slug ?? null, collectionSlugs));
+      await revalidatePaths(pieceRevalidatePaths(slug ?? null, collectionSlugs, wallPaths));
       refetch();
       toast("variant updated", "success");
     },
@@ -87,7 +89,7 @@ export default function ArtworksPage() {
         p.variants.some((vv: any) => vv.id === v.id)
       );
       const slug = editedProduct?.artwork?.slug;
-      await revalidatePaths(pieceRevalidatePaths(slug ?? null, collectionSlugs));
+      await revalidatePaths(pieceRevalidatePaths(slug ?? null, collectionSlugs, wallPaths));
       refetch();
       toast(v.soldAt ? "Marked sold" : "Marked available", "success");
     },
@@ -103,7 +105,7 @@ export default function ArtworksPage() {
   });
   const deleteProduct = trpc.products.deleteProduct.useMutation({
     onSuccess: async () => {
-      await revalidatePaths(pieceRevalidatePaths(null, collectionSlugs));
+      await revalidatePaths(pieceRevalidatePaths(null, collectionSlugs, wallPaths));
       refetch();
       toast("product deleted", "success");
     },
@@ -111,7 +113,7 @@ export default function ArtworksPage() {
   });
   const createProduct = trpc.products.createProduct.useMutation({
     onSuccess: async () => {
-      await revalidatePaths(pieceRevalidatePaths(null, collectionSlugs));
+      await revalidatePaths(pieceRevalidatePaths(null, collectionSlugs, wallPaths));
       refetch();
       toast("product created", "success");
     },
@@ -140,7 +142,7 @@ export default function ArtworksPage() {
   });
   const restore = trpc.artworks.restore.useMutation({
     onSuccess: async () => {
-      await revalidatePaths(pieceRevalidatePaths(null, collectionSlugs));
+      await revalidatePaths(pieceRevalidatePaths(null, collectionSlugs, wallPaths));
       refetchArtworks();
       refetchTrashed();
       toast("Piece restored", "success");
@@ -186,7 +188,7 @@ export default function ArtworksPage() {
     onSuccess: async () => {
       imagesList.refetch();
       const slug = selected?.artwork?.slug;
-      await revalidatePaths(pieceRevalidatePaths(slug ?? null, collectionSlugs));
+      await revalidatePaths(pieceRevalidatePaths(slug ?? null, collectionSlugs, wallPaths));
       toast("Image uploaded", "success");
     },
     // Errors surface through handleImageUpload's try/catch (single toast).
@@ -197,7 +199,7 @@ export default function ArtworksPage() {
     onSuccess: async () => {
       imagesList.refetch();
       const slug = selected?.artwork?.slug;
-      await revalidatePaths(pieceRevalidatePaths(slug ?? null, collectionSlugs));
+      await revalidatePaths(pieceRevalidatePaths(slug ?? null, collectionSlugs, wallPaths));
       toast("Image deleted", "success");
     },
     onError: (e) => toast(e.message, "error"),
@@ -207,7 +209,7 @@ export default function ArtworksPage() {
     onSuccess: async () => {
       imagesList.refetch();
       const slug = selected?.artwork?.slug;
-      await revalidatePaths(pieceRevalidatePaths(slug ?? null, collectionSlugs));
+      await revalidatePaths(pieceRevalidatePaths(slug ?? null, collectionSlugs, wallPaths));
       toast("Primary image updated", "success");
     },
     onError: (e) => toast(e.message, "error"),

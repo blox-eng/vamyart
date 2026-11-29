@@ -190,4 +190,29 @@ describe("gallery router", () => {
     expect(paths.collections).not.toContainEqual({ categorySlug: "gallery", collectionSlug: slug("g-photoonly") });
     expect(paths.collections).not.toContainEqual({ categorySlug: photoSlug, collectionSlug: slug("g-off") });
   });
+  it("allPublicPaths lists every wall, wall collection, published piece and fixed page", async () => {
+    const paths = await caller.gallery.allPublicPaths();
+    expect(paths).toEqual(
+      expect.arrayContaining([
+        "/",
+        "/about/",
+        "/get-a-piece/",
+        "/letters/welcome/",
+        "/gallery/",
+        `/${photoSlug}/`,
+        `/gallery/collections/${slug("g-on")}/`,
+        `/${photoSlug}/collections/${slug("g-photoonly")}/`,
+        `/gallery/${slug("g-first")}/`,
+        `/gallery/${slug("g-photo")}/`,
+      ]),
+    );
+    expect(paths).not.toContain(`/gallery/${slug("g-hidden")}/`);
+    expect(paths).not.toContain(`/gallery/collections/${slug("g-photoonly")}/`);
+    expect(new Set(paths).size).toBe(paths.length);
+  });
+
+  it("allPublicPaths needs a signed-in studio user", async () => {
+    const anon = createCaller({ db, userId: null } as never);
+    await expect(anon.gallery.allPublicPaths()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  });
 });

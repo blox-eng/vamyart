@@ -46,4 +46,31 @@ describe("revalidatePaths", () => {
     }
     expect(listener).not.toHaveBeenCalled();
   });
+  it("sends a long list in chunks of 50 paths", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => ({ ok: true, status: 200 }) as Partial<Response>);
+    vi.stubGlobal("fetch", fetchMock);
+    const paths = Array.from({ length: 120 }, (_, n) => `/gallery/piece-${n}/`);
+    await revalidatePaths(paths);
+    const sent = fetchMock.mock.calls.map(([, init]) => JSON.parse(init?.body as string).paths as string[]);
+    expect(sent.map((p) => p.length)).toEqual([50, 50, 20]);
+    expect(sent.flat()).toEqual(paths);
+  });
+
+  it("reports one failure when any chunk is refused, and still sends the rest", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 502 })
+      .mockResolvedValue({ ok: true, status: 200 });
+    vi.stubGlobal("fetch", fetchMock);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const listener = vi.fn();
+    const off = onRevalidateFailed(listener);
+    try {
+      await revalidatePaths(Array.from({ length: 120 }, (_, n) => `/p-${n}/`));
+    } finally {
+      off();
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(listener).toHaveBeenCalledOnce();
+  });
 });

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
-import { router, publicProcedure } from "../index";
+import { router, publicProcedure, protectedProcedure } from "../index";
 import { db } from "../../client";
 import { categories, siteMenu } from "../../schema";
 import { collectionCoverUrl } from "./collections";
@@ -105,7 +105,19 @@ async function loadGallery() {
   const menuItems = menuRow?.items ?? [];
   const publishedCategories = categoryRows.filter((c) => c.published).sort(bySortOrder);
   const piecesOf = (categoryId: string) => orderPieces.filter((p) => p.categoryId === categoryId);
-  return { collectionRows, orderCollections, orderPieces, toPieces, menuItems, publishedCategories, piecesOf };
+  const publishedPieceSlugs = pieceRows
+    .filter((a, i) => orderPieces[i].published && !orderPieces[i].deleted)
+    .map((a) => a.slug);
+  return {
+    collectionRows,
+    orderCollections,
+    orderPieces,
+    toPieces,
+    menuItems,
+    publishedCategories,
+    piecesOf,
+    publishedPieceSlugs,
+  };
 }
 
 export const galleryRouter = router({
@@ -172,5 +184,22 @@ export const galleryRouter = router({
         publicFilters(orderCollections, piecesOf(c.id)).map((f) => ({ categorySlug: c.slug, collectionSlug: f.slug }))
       ),
     };
+  }),
+
+  allPublicPaths: protectedProcedure.query(async () => {
+    const { orderCollections, publishedCategories, piecesOf, publishedPieceSlugs } = await loadGallery();
+    const walls = publishedCategories.map((c) => wallPath(c.slug));
+    const collectionPages = publishedCategories.flatMap((c) =>
+      publicFilters(orderCollections, piecesOf(c.id)).map((f) => `${wallPath(c.slug)}collections/${f.slug}/`)
+    );
+    return [
+      "/",
+      "/about/",
+      "/get-a-piece/",
+      "/letters/welcome/",
+      ...walls,
+      ...collectionPages,
+      ...publishedPieceSlugs.map((slug) => `/gallery/${slug}/`),
+    ];
   }),
 });

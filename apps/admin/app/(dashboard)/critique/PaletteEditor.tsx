@@ -6,6 +6,7 @@ import { trpc } from "@/lib/trpc";
 import { useToast } from "@/components/ui/toast";
 import { revalidatePaths } from "@/lib/revalidate";
 import { pieceRevalidatePaths } from "@/lib/revalidate-paths";
+import { useWallPaths } from "@/lib/use-wall-paths";
 import { matchesPaint, type PaintRow } from "./PaintsPanel";
 
 const MAX_SWATCHES = 12;
@@ -34,6 +35,7 @@ const rowsFrom = (swatches: Swatch[]): Row[] =>
 export function PaletteEditor({ initial, artworkId: initialArtworkId }: { initial: Swatch[]; artworkId: string | null }) {
   const toast = useToast();
   const utils = trpc.useUtils();
+  const wallPaths = useWallPaths();
   const { data: paints } = trpc.paints.list.useQuery();
   const { data: pieces } = trpc.artworks.list.useQuery();
   const save = trpc.critique.savePalette.useMutation();
@@ -66,7 +68,7 @@ export function PaletteEditor({ initial, artworkId: initialArtworkId }: { initia
     try {
       const swatches = rows.map(({ key: _key, solve: _solve, ...s }) => s);
       const { slug } = await save.mutateAsync({ artworkId: piece.id, palette: { swatches }, showPalette: show });
-      await Promise.all([revalidatePaths(pieceRevalidatePaths(slug, [])), utils.artworks.list.invalidate()]);
+      await Promise.all([revalidatePaths(pieceRevalidatePaths(slug, [], wallPaths)), utils.artworks.list.invalidate()]);
       setShowChoice(null);
       toast(show ? "Palette saved and shown on the piece page" : "Palette saved (hidden on the website)", "success");
     } catch (e) {

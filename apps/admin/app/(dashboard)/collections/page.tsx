@@ -10,6 +10,7 @@ import { createClient } from "@/lib/supabase/client";
 import { CoverCropModal } from "./CoverCropModal";
 import { revalidatePaths } from "@/lib/revalidate";
 import { collectionRevalidatePaths } from "@/lib/revalidate-paths";
+import { useWallPaths } from "@/lib/use-wall-paths";
 
 type CollectionRow = inferRouterOutputs<AppRouter>["collections"]["list"][number];
 
@@ -17,9 +18,10 @@ export default function CollectionsPage() {
   const toast = useToast();
   const { data: collectionList, refetch, isLoading: collectionsLoading } = trpc.collections.list.useQuery();
   const slugs = () => (collectionList ?? []).map((c) => c.slug);
+  const wallPaths = useWallPaths();
   const create = trpc.collections.create.useMutation({
     onSuccess: async (data) => {
-      await revalidatePaths(collectionRevalidatePaths([...slugs(), data.slug]));
+      await revalidatePaths(collectionRevalidatePaths([...slugs(), data.slug], wallPaths));
       refetch();
       toast("Collection created", "success");
     },
@@ -28,7 +30,7 @@ export default function CollectionsPage() {
   const update = trpc.collections.update.useMutation({
     onSuccess: async (data, vars) => {
       const old = (collectionList ?? []).find((c) => c.id === vars.id)?.slug;
-      await revalidatePaths(collectionRevalidatePaths([...slugs(), data.slug, ...(old ? [old] : [])]));
+      await revalidatePaths(collectionRevalidatePaths([...slugs(), data.slug, ...(old ? [old] : [])], wallPaths));
       refetch();
       toast("Collection updated", "success");
     },
@@ -36,7 +38,7 @@ export default function CollectionsPage() {
   });
   const del = trpc.collections.delete.useMutation({
     onSuccess: async () => {
-      await revalidatePaths(collectionRevalidatePaths(slugs()));
+      await revalidatePaths(collectionRevalidatePaths(slugs(), wallPaths));
       refetch();
       toast("Collection deleted", "success");
     },
@@ -44,7 +46,7 @@ export default function CollectionsPage() {
   });
   const reorder = trpc.collections.reorder.useMutation({
     onSuccess: async () => {
-      await revalidatePaths(collectionRevalidatePaths(slugs()));
+      await revalidatePaths(collectionRevalidatePaths(slugs(), wallPaths));
       refetch();
       toast("Order saved", "success");
     },
@@ -260,12 +262,13 @@ export default function CollectionsPage() {
 
 function CoverImageEditor({ collection, slugs, onUpdated }: { collection: CollectionRow; slugs: string[]; onUpdated: () => void }) {
   const toast = useToast();
+  const wallPaths = useWallPaths();
   const [uploading, setUploading] = useState(false);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const createCoverUploadUrl = trpc.collections.createCoverUploadUrl.useMutation();
   const updateCover = trpc.collections.update.useMutation({
     onSuccess: async (data) => {
-      await revalidatePaths(collectionRevalidatePaths([...slugs, data.slug]));
+      await revalidatePaths(collectionRevalidatePaths([...slugs, data.slug], wallPaths));
       onUpdated();
       toast("Cover image updated", "success");
     },
@@ -362,11 +365,12 @@ function CoverImageEditor({ collection, slugs, onUpdated }: { collection: Collec
 
 function CollectionPieces({ collectionId, slugs, onSaved }: { collectionId: string; slugs: string[]; onSaved: () => void }) {
   const toast = useToast();
+  const wallPaths = useWallPaths();
   const { data: artworkList, isLoading: artworksLoading } = trpc.artworks.list.useQuery();
   const { data: pieceIds, refetch: refetchPieceIds, isLoading: pieceIdsLoading } = trpc.collections.getPieceIds.useQuery({ collectionId });
   const setPieces = trpc.collections.setPieces.useMutation({
     onSuccess: async () => {
-      await revalidatePaths(collectionRevalidatePaths(slugs));
+      await revalidatePaths(collectionRevalidatePaths(slugs, wallPaths));
       refetchPieceIds();
       onSaved();
       toast("Pieces updated", "success");
