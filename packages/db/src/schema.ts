@@ -12,6 +12,7 @@ import {
   unique,
   uniqueIndex,
   primaryKey,
+  check,
 } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
 import type { Measurements, Palette } from "@vamy/palette";
@@ -19,6 +20,41 @@ import type { Measurements, Palette } from "@vamy/palette";
 // ─── Enums ────────────────────────────────────────────────────────────────────
 export const shippingMethodType = pgEnum("shipping_method_type", ["free", "paid", "custom"]);
 export const bannerScope = pgEnum("banner_scope", ["global", "page"]);
+
+// ─── Categories ──────────────────────────────────────────────────────────────
+export const categories = pgTable(
+  "categories",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    slug: text("slug").notNull().unique(),
+    title: text("title").notNull(),
+    kind: text("kind").notNull().$type<"painting" | "photograph">(),
+    published: boolean("published").notNull().default(false),
+    sortOrder: integer("sort_order").notNull().default(0),
+    seoTitle: text("seo_title"),
+    seoDescription: text("seo_description"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => ({ kindCheck: check("categories_kind_check", sql`${t.kind} in ('painting', 'photograph')`) })
+);
+
+export type MenuTarget =
+  | { type: "category"; id: string }
+  | { type: "page"; path: string }
+  | { type: "link"; url: string };
+export type MenuEntry = { label: string; target: MenuTarget };
+
+export const siteMenu = pgTable(
+  "site_menu",
+  {
+    id: integer("id").primaryKey().default(1),
+    items: jsonb("items").$type<MenuEntry[]>().notNull(),
+    button: jsonb("button").$type<MenuEntry | null>(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => ({ singleRow: check("site_menu_single_row_check", sql`${t.id} = 1`) })
+);
 
 // ─── Artworks ────────────────────────────────────────────────────────────────
 export const artworks = pgTable("artworks", {
@@ -28,6 +64,11 @@ export const artworks = pgTable("artworks", {
   year: integer("year"),
   medium: text("medium"),
   dimensions: text("dimensions"),
+  categoryId: uuid("category_id")
+    .notNull()
+    .references(() => categories.id, { onDelete: "restrict" }),
+  printProcess: text("print_process"),
+  editionSize: integer("edition_size"), // null = open edition
   status: text("status").notNull().default("available"), // available | bidding | sold
   excerpt: text("excerpt"),
   description: text("description"),
@@ -290,6 +331,11 @@ export const artworksRelations = relations(artworks, ({ one, many }) => ({
   auction: one(auctions, { fields: [artworks.id], references: [auctions.artworkId] }),
   images: many(artworkImages),
   collections: many(artworkCollections),
+  category: one(categories, { fields: [artworks.categoryId], references: [categories.id] }),
+}));
+
+export const categoriesRelations = relations(categories, ({ many }) => ({
+  artworks: many(artworks),
 }));
 
 export const artworkImagesRelations = relations(artworkImages, ({ one }) => ({

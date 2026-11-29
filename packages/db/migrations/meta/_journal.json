@@ -127,6 +127,13 @@
       "when": 1793051748931,
       "tag": "0017_critique_measurements",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1795980588936,
+      "tag": "0018_categories_menu",
+      "breakpoints": true
     }
   ]
 }
