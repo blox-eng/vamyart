@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { revalidatePaths, revalidateForWalls, onRevalidateFailed } from "./revalidate";
+import { revalidatePaths, revalidateForWalls, revalidateAround, onRevalidateFailed } from "./revalidate";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -71,6 +71,61 @@ describe("revalidatePaths", () => {
       off();
     }
     expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(listener).toHaveBeenCalledOnce();
+  });
+});
+
+describe("revalidatePaths chunks", () => {
+  it("sends the chunks one after another", async () => {
+    let running = 0;
+    let peak = 0;
+    const fetchMock = vi.fn(async () => {
+      running++;
+      peak = Math.max(peak, running);
+      await new Promise((r) => setTimeout(r, 5));
+      running--;
+      return { ok: true, status: 200 } as Partial<Response>;
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await revalidatePaths(Array.from({ length: 120 }, (_, n) => `/p-${n}/`));
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(peak).toBe(1);
+  });
+});
+
+describe("revalidateAround", () => {
+  const sent = (fetchMock: ReturnType<typeof vi.fn>): string[] =>
+    fetchMock.mock.calls.flatMap((c) => JSON.parse((c[1] as RequestInit).body as string).paths);
+
+  it("refreshes the old wall of a category that the save hid", async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 200 }) as Partial<Response>);
+    vi.stubGlobal("fetch", fetchMock);
+    const lists = [["/", "/gallery/", "/photographs/", "/photographs/fog/"], ["/", "/gallery/"]];
+    await revalidateAround(async () => lists.shift()!, async () => "saved");
+    expect(sent(fetchMock)).toEqual(expect.arrayContaining(["/photographs/", "/photographs/fog/", "/gallery/"]));
+    expect(new Set(sent(fetchMock)).size).toBe(sent(fetchMock).length);
+  });
+
+  it("refreshes nothing when the save fails", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(
+      revalidateAround(async () => ["/"], async () => { throw new Error("nope"); }),
+    ).rejects.toThrow("nope");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("reports failure when the list cannot be read after the save", async () => {
+    vi.stubGlobal("fetch", vi.fn());
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const listener = vi.fn();
+    const off = onRevalidateFailed(listener);
+    const calls = [async () => ["/"], async () => { throw new Error("offline"); }];
+    try {
+      await revalidateAround(() => calls.shift()!(), async () => "saved");
+    } finally {
+      off();
+    }
     expect(listener).toHaveBeenCalledOnce();
   });
 });

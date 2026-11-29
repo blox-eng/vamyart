@@ -3,24 +3,23 @@
 import { trpc } from "@/lib/trpc";
 import { useToast } from "@/components/ui/toast";
 import { SkeletonTable } from "@/components/ui/skeleton";
-import { useRevalidateAll } from "@/lib/use-wall-paths";
+import { useRevalidateAround } from "@/lib/use-wall-paths";
 import { MenuForm } from "./MenuForm";
 
 export default function MenuPage() {
   const toast = useToast();
-  const revalidateAll = useRevalidateAll();
+  const { around } = useRevalidateAround();
   const menu = trpc.menu.get.useQuery();
   const categories = trpc.categories.list.useQuery();
   const save = trpc.menu.save.useMutation();
 
   async function handleSave(next: Parameters<typeof save.mutateAsync>[0]) {
     try {
-      await save.mutateAsync(next);
+      await around(() => save.mutateAsync(next));
     } catch (e) {
       toast(e instanceof Error ? e.message : "The menu did not save. Check your connection and press Save menu again.", "error");
       throw e;
     }
-    await revalidateAll();
     toast("Menu saved", "success");
     menu.refetch();
   }

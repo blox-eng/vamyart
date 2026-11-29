@@ -4,32 +4,35 @@ import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { useToast } from "@/components/ui/toast";
 import { SkeletonTable } from "@/components/ui/skeleton";
-import { useRevalidateAll } from "@/lib/use-wall-paths";
+import { useRevalidateAround } from "@/lib/use-wall-paths";
 import { wallPath } from "@vamy/db/site-menu";
 
 const KIND_LABEL = { painting: "Paintings", photograph: "Photographs" } as const;
 
 export default function CategoriesPage() {
   const toast = useToast();
-  const revalidateAll = useRevalidateAll();
+  const { before, after } = useRevalidateAround();
   const { data: rows, refetch, isLoading, isError } = trpc.categories.list.useQuery();
 
   const fail = (fallback: string) => (e: { message: string }) => toast(e.message || fallback, "error");
-  const done = (message: string) => async () => {
-    await revalidateAll();
+  const done = (message: string) => async (_data: unknown, _vars: unknown, wasPublic: string[] | null | undefined) => {
+    await after(wasPublic ?? null);
     refetch();
     toast(message, "success");
   };
 
   const create = trpc.categories.create.useMutation({
+    onMutate: before,
     onSuccess: done("Category created"),
     onError: fail("The category was not created. Check the name and try again."),
   });
   const update = trpc.categories.update.useMutation({
+    onMutate: before,
     onSuccess: done("Category saved"),
     onError: fail("The category was not saved. Try again."),
   });
   const del = trpc.categories.delete.useMutation({
+    onMutate: before,
     onSuccess: done("Category deleted"),
     onError: fail("The category was not deleted. Try again."),
   });
@@ -100,6 +103,7 @@ export default function CategoriesPage() {
             <tbody>
               {(rows ?? []).map((c) => {
                 const slugLocked = c.slug === "gallery";
+                const shownLocked = slugLocked && c.published;
                 const editing = editId === c.id;
                 const acting = update.isPending && update.variables?.id === c.id;
                 return (
@@ -141,11 +145,12 @@ export default function CategoriesPage() {
                         aria-checked={c.published}
                         aria-label={`${c.title} shown on the site`}
                         onClick={() => update.mutate({ id: c.id, published: !c.published })}
-                        disabled={acting}
+                        disabled={acting || shownLocked}
                         className={`px-3 min-h-11 inline-flex items-center rounded text-xs font-medium disabled:opacity-50 ${c.published ? "bg-accent-wash text-accent" : "bg-wall text-muted"}`}
                       >
                         {c.published ? "Shown" : "Hidden"}
                       </button>
+                      {shownLocked && <p className="text-xs text-muted mt-1 max-w-48">Paintings stays shown, because /gallery/ and every piece page depend on it.</p>}
                     </td>
                     <td className="p-3">
                       <div className="flex gap-2 justify-end flex-wrap">
