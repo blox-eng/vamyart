@@ -17,6 +17,8 @@ import { collectionsRouter } from "./routers/collections";
 import { galleryRouter } from "./routers/gallery";
 import { critiqueRouter } from "./routers/critique";
 import { paintsRouter } from "./routers/paints";
+import { categoriesRouter } from "./routers/categories";
+import { menuRouter } from "./routers/menu";
 
 export const appRouter = router({
   inquiries: inquiriesRouter,
@@ -37,6 +39,8 @@ export const appRouter = router({
   certificates: certificatesRouter,
   critique: critiqueRouter,
   paints: paintsRouter,
+  categories: categoriesRouter,
+  menu: menuRouter,
 });
 
 export type AppRouter = typeof appRouter;

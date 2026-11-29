@@ -37,7 +37,7 @@ export function wallPath(slug: string): string {
   return slug === "gallery" ? "/gallery/" : `/${slug}/`;
 }
 
-type MenuCategory = { id: string; slug: string; published: boolean };
+export type MenuCategory = { id: string; slug: string; published: boolean };
 
 function resolveItem(item: MenuItem, categories: MenuCategory[]): ResolvedMenuLink | null {
   const { target } = item;
