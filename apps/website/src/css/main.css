@@ -881,3 +881,21 @@
         transition: none;
     }
 }
+.tone-strip {
+    margin-top: 12px;
+}
+.tone-strip-label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--faint);
+}
+.tone-strip-bands {
+    display: flex;
+    height: 12px;
+}
+.tone-strip-bands i {
+    flex: 1;
+}

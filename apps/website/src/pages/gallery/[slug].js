@@ -36,8 +36,8 @@ function Page({ page, site, collection }) {
     products: page.products, activeAuction: page.activeAuction, sold: page.sold,
   });
   const breadcrumbLd = buildBreadcrumbJsonLd(base, [
-    { name: 'on the wall', path: '/gallery/' },
-    ...(collection ? [{ name: collection.title, path: `/gallery/collections/${collection.slug}/` }] : []),
+    { name: page.category.heading, path: page.category.wallPath },
+    ...(collection ? [{ name: collection.title, path: `${page.category.wallPath}collections/${collection.slug}/` }] : []),
     { name: page.title, path: canonicalPath },
   ]);
   return (
@@ -90,9 +90,10 @@ export async function getStaticProps({ params }) {
   let wall;
   let listing;
   try {
-    [artwork, wall, listing] = await Promise.all([
-      serverTrpc.artworks.getBySlug({ slug: params.slug }),
-      serverTrpc.gallery.wall({}),
+    artwork = await serverTrpc.artworks.getBySlug({ slug: params.slug });
+    if (!artwork) return { notFound: true, revalidate: 3600 };
+    [wall, listing] = await Promise.all([
+      serverTrpc.gallery.wall({ categorySlug: artwork.category.slug }),
       serverTrpc.artworks.listPublic(),
     ]);
   } catch (err) {
@@ -122,6 +123,9 @@ export async function getStaticProps({ params }) {
     medium: artwork.medium ?? null,
     dimensions: artwork.dimensions ?? null,
     dimensionsCm: artwork.dimensionsCm ?? null,
+    printProcess: artwork.printProcess ?? null,
+    editionSize: artwork.editionSize ?? null,
+    category: { kind: artwork.category.kind, wallPath: artwork.category.wallPath, heading: wall.category.heading },
     collections,
     products: artwork.products ?? [],
     activeAuction: artwork.activeAuction ?? null,
