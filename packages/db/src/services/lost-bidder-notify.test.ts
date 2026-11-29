@@ -5,6 +5,9 @@ import { artworks, auctions, bids, contacts } from "../schema";
 import { notifyLostBidders } from "./lost-bidder-notify";
 import { paintingCategoryId } from "../test-utils/category";
 
+// These tests use the real Resend SDK over a stubbed fetch, so no request leaves (#67).
+vi.unmock("resend");
+
 const artworkIds: string[] = [];
 const auctionIds: string[] = [];
 const bidIds: string[] = [];

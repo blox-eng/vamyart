@@ -4,6 +4,9 @@ import { db } from "../client";
 import { inquiries } from "../schema";
 import { sendOverdueInquirerFollowups } from "./inquirer-followup";
 
+// These tests use the real Resend SDK over a stubbed fetch, so no request leaves (#67).
+vi.unmock("resend");
+
 const ids: string[] = [];
 
 afterAll(async () => {
