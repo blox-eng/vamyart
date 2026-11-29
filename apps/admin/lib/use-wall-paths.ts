@@ -8,3 +8,13 @@ export function useRevalidateFor() {
   return (buildPaths: (wallPaths: string[]) => string[]) =>
     revalidateForWalls(async () => (await utils.gallery.paths.fetch()).walls, buildPaths);
 }
+
+// Refreshes every public page, for changes the header shows everywhere.
+export function useRevalidateAll() {
+  const utils = trpc.useUtils();
+  return () =>
+    revalidateForWalls(
+      () => utils.gallery.allPublicPaths.fetch(undefined, { staleTime: 0 }),
+      (paths) => paths,
+    );
+}

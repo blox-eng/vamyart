@@ -7,7 +7,7 @@ export const MENU_PAGES = ["/", "/about", "/get-a-piece", "/letters/welcome"] as
 const httpsUrl = z
   .string()
   .url()
-  .refine((value) => new URL(value).protocol === "https:", "Links must use https");
+  .refine((value) => URL.canParse(value) && new URL(value).protocol === "https:", "Links must use https");
 
 const menuTargetSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("category"), id: z.string().uuid() }),

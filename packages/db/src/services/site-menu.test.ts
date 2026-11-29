@@ -66,6 +66,11 @@ describe("menuSchema", () => {
     expect(menuSchema.safeParse({ ...seeded, items }).success).toBe(false);
   });
 
+  it("rejects a malformed link without throwing", () => {
+    const items = [{ label: "x", target: { type: "link", url: "nope" } }];
+    expect(menuSchema.safeParse({ ...seeded, items }).success).toBe(false);
+  });
+
   it("rejects a page outside the allowed list", () => {
     const items = [{ label: "x", target: { type: "page", path: "/admin" } }];
     expect(menuSchema.safeParse({ ...seeded, items }).success).toBe(false);
