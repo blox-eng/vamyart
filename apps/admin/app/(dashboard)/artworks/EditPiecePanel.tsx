@@ -3,9 +3,11 @@
 import React, { useEffect, useState } from "react";
 import { trpc } from "../../../lib/trpc";
 import { useToast } from "@/components/ui/toast";
-import { pieceRevalidatePaths } from "@/lib/revalidate-paths";
 import { useRevalidateFor } from "@/lib/use-wall-paths";
 import { seoHints } from "@/lib/seo-hints";
+import { CategoryPicker } from "./CategoryPicker";
+import { PieceFacts } from "./PieceFacts";
+import { isPhotograph, parseEdition, pieceRefreshPaths, printOrNull } from "./piece-category-logic";
 
 type Artwork = {
   id: string; slug: string; title: string; year: number | null;
@@ -13,6 +15,7 @@ type Artwork = {
   excerpt: string | null; description: string | null;
   seoTitle: string | null; seoDescription: string | null;
   published: boolean;
+  categoryId: string; printProcess: string | null; editionSize: number | null;
   showPalette: boolean; palette: { swatches: unknown[] } | null;
   collectionIds?: string[];
 };
@@ -23,15 +26,18 @@ export function EditPiecePanel({ artwork, primaryImageAlt, onChanged, onDeleted 
   const toast = useToast();
   const { data: collectionList } = trpc.collections.list.useQuery();
   const collectionSlugs = (collectionList ?? []).map((c) => c.slug);
+  const { data: categoryList } = trpc.categories.list.useQuery();
+  const categories = categoryList ?? [];
   const revalidateFor = useRevalidateFor();
   const [form, setForm] = useState(artwork);
+  const [editionText, setEditionText] = useState(String(artwork.editionSize ?? ""));
   const [confirmDelete, setConfirmDelete] = useState(false);
   // Reset only when another piece is picked: a refetch after a collection toggle must not wipe unsaved edits.
-  useEffect(() => { setForm(artwork); setConfirmDelete(false); }, [artwork.id]);
+  useEffect(() => { setForm(artwork); setEditionText(String(artwork.editionSize ?? "")); setConfirmDelete(false); }, [artwork.id]);
 
   const update = trpc.artworks.update.useMutation({
     onSuccess: async () => {
-      await revalidateFor((walls) => pieceRevalidatePaths(form.slug, collectionSlugs, walls));
+      await revalidateFor(pieceRefreshPaths(form.slug, collectionSlugs));
       toast("Piece updated", "success");
       onChanged();
     },
@@ -39,7 +45,7 @@ export function EditPiecePanel({ artwork, primaryImageAlt, onChanged, onDeleted 
   });
   const del = trpc.artworks.delete.useMutation({
     onSuccess: async () => {
-      await revalidateFor((walls) => pieceRevalidatePaths(form.slug, collectionSlugs, walls));
+      await revalidateFor(pieceRefreshPaths(form.slug, collectionSlugs));
       toast("Piece deleted", "success");
       onDeleted();
     },
@@ -49,7 +55,7 @@ export function EditPiecePanel({ artwork, primaryImageAlt, onChanged, onDeleted 
   const membership = trpc.collections.setMembership.useMutation({
     onSuccess: async (_data, vars) => {
       const slug = collectionList?.find((c) => c.id === vars.collectionId)?.slug;
-      await revalidateFor((walls) => pieceRevalidatePaths(artwork.slug, slug ? [slug] : [], walls));
+      await revalidateFor(pieceRefreshPaths(artwork.slug, slug ? [slug] : []));
       toast(vars.member ? "Added to collection" : "Removed from collection", "success");
       onChanged();
     },
@@ -76,6 +82,9 @@ export function EditPiecePanel({ artwork, primaryImageAlt, onChanged, onDeleted 
           </span>
         </div>
       </div>
+      {categories.length > 0 && (
+        <CategoryPicker categories={categories} value={form.categoryId} onChange={(categoryId) => setForm({ ...form, categoryId })} />
+      )}
       <div className="flex gap-3 flex-wrap">
         <div className="flex-1 min-w-[12rem]">
           <label className="block text-xs text-muted mb-1">Title</label>
@@ -97,18 +106,13 @@ export function EditPiecePanel({ artwork, primaryImageAlt, onChanged, onDeleted 
           </select>
         </div>
       </div>
-      <div className="flex gap-3 flex-wrap">
-        <div>
-          <label className="block text-xs text-muted mb-1">Medium</label>
-          <input className="border px-2 py-1 rounded text-sm w-56" value={form.medium ?? ""}
-            onChange={(e) => setForm({ ...form, medium: e.target.value })} />
-        </div>
-        <div>
-          <label className="block text-xs text-muted mb-1">Dimensions</label>
-          <input className="border px-2 py-1 rounded text-sm w-40" value={form.dimensions ?? ""}
-            onChange={(e) => setForm({ ...form, dimensions: e.target.value })} />
-        </div>
-      </div>
+      <PieceFacts
+        photograph={isPhotograph(categories, form.categoryId)}
+        value={form}
+        editionText={editionText}
+        onChange={(patch) => setForm({ ...form, ...patch })}
+        onEditionChange={setEditionText}
+      />
       <div>
         <label className="block text-xs text-muted mb-1">Excerpt</label>
         <input className="border px-2 py-1 rounded text-sm w-full max-w-md" value={form.excerpt ?? ""}
@@ -175,13 +179,17 @@ export function EditPiecePanel({ artwork, primaryImageAlt, onChanged, onDeleted 
       )}
       <div className="flex gap-2">
         <button
-          onClick={() => update.mutate({
-            id: artwork.id, title: form.title, year: form.year, medium: form.medium,
+          onClick={() => {
+            const editionSize = parseEdition(editionText);
+            if (editionSize === undefined) return toast("Edition must be a whole number, or blank for an open edition", "error");
+            update.mutate({
+            id: artwork.id, categoryId: form.categoryId, printProcess: printOrNull(form.printProcess), editionSize, title: form.title, year: form.year, medium: form.medium,
             dimensions: form.dimensions, status: form.status as "available" | "bidding" | "sold",
             excerpt: form.excerpt, description: form.description,
             seoTitle: form.seoTitle, seoDescription: form.seoDescription, published: form.published,
             showPalette: form.showPalette,
-          })}
+            });
+          }}
           disabled={update.isPending}
           className="text-sm bg-ink text-paper px-4 py-1.5 rounded disabled:opacity-50">
           {update.isPending ? "Saving…" : "Save"}

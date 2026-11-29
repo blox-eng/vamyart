@@ -3,26 +3,29 @@
 import React, { useState } from "react";
 import { trpc } from "../../../lib/trpc";
 import { useToast } from "@/components/ui/toast";
-import { pieceRevalidatePaths } from "@/lib/revalidate-paths";
 import { useRevalidateFor } from "@/lib/use-wall-paths";
+import { CategoryPicker } from "./CategoryPicker";
+import { defaultCategoryId, pieceRefreshPaths } from "./piece-category-logic";
 
 const EMPTY = {
   title: "", year: "", medium: "", dimensions: "", excerpt: "", description: "",
   seoTitle: "", seoDescription: "", status: "available" as "available" | "bidding" | "sold",
-  published: false,
+  published: false, categoryId: null as string | null,
 };
 
 export function NewPieceForm({ onCreated }: { onCreated: (id: string) => void }) {
   const toast = useToast();
   const { data: collectionList } = trpc.collections.list.useQuery();
   const collectionSlugs = (collectionList ?? []).map((c) => c.slug);
+  const { data: categoryList } = trpc.categories.list.useQuery();
+  const categories = categoryList ?? [];
   const revalidateFor = useRevalidateFor();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ ...EMPTY });
 
   const create = trpc.artworks.create.useMutation({
     onSuccess: async (a) => {
-      await revalidateFor((walls) => pieceRevalidatePaths(a.slug, collectionSlugs, walls));
+      await revalidateFor(pieceRefreshPaths(a.slug, collectionSlugs));
       toast("Piece created", "success");
       setOpen(false);
       setForm({ ...EMPTY });
@@ -34,6 +37,8 @@ export function NewPieceForm({ onCreated }: { onCreated: (id: string) => void })
   const previewSlug = form.title
     .normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/['‘’ʼ]/g, "")
     .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+
+  const categoryId = form.categoryId ?? defaultCategoryId(categories);
 
   if (!open) {
     return (
@@ -48,6 +53,7 @@ export function NewPieceForm({ onCreated }: { onCreated: (id: string) => void })
       onSubmit={(e) => {
         e.preventDefault();
         create.mutate({
+          ...(categoryId ? { categoryId } : {}),
           title: form.title,
           year: form.year ? Number(form.year) : null,
           medium: form.medium || null,
@@ -63,6 +69,9 @@ export function NewPieceForm({ onCreated }: { onCreated: (id: string) => void })
       className="bg-field border rounded-lg p-6 space-y-3 mb-8"
     >
       <p className="text-sm font-medium text-ink">New piece</p>
+      {categories.length > 0 && (
+        <CategoryPicker categories={categories} value={categoryId} onChange={(id) => setForm({ ...form, categoryId: id })} />
+      )}
       <div>
         <label className="block text-xs text-muted mb-1">Title</label>
         <input className="border px-2 py-1 rounded text-sm w-full max-w-md" value={form.title}
