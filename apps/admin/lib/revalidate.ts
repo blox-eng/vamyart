@@ -25,6 +25,10 @@ async function revalidateChunk(paths: string[]): Promise<boolean> {
     }
 }
 
+export function notifyRevalidateFailed(): void {
+    failureListeners.forEach((listener) => listener());
+}
+
 // The website takes paths in a comma-joined query string, so long lists go in chunks.
 export async function revalidatePaths(paths: string[]): Promise<void> {
     const chunks: string[][] = [];
@@ -34,4 +38,21 @@ export async function revalidatePaths(paths: string[]): Promise<void> {
     // Non-critical for the save itself: ISR picks the change up within the hour.
     console.warn("Revalidation failed for paths:", paths);
     failureListeners.forEach((listener) => listener());
+}
+
+// Walls are always read from the studio's own data at refresh time, never guessed:
+// if they cannot be read, the refresh is reported as failed.
+export async function revalidateForWalls(
+    fetchWalls: () => Promise<string[]>,
+    buildPaths: (wallPaths: string[]) => string[]
+): Promise<void> {
+    let walls: string[];
+    try {
+        walls = await fetchWalls();
+    } catch {
+        console.warn("Revalidation skipped: could not load the list of walls");
+        notifyRevalidateFailed();
+        return;
+    }
+    await revalidatePaths(buildPaths(walls));
 }

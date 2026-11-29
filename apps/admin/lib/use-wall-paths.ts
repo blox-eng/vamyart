@@ -1,7 +1,10 @@
+import { revalidateForWalls } from "./revalidate";
 import { trpc } from "./trpc";
 
-// Every published wall: refreshing a wall that did not change is harmless, missing one is the bug.
-export function useWallPaths(): string[] {
-  const { data } = trpc.gallery.paths.useQuery();
-  return data?.walls ?? ["/gallery/"];
+// Refreshes the public site for the paths `buildPaths` derives from every published wall.
+// Refreshing a wall that did not change is harmless, missing one is the bug.
+export function useRevalidateFor() {
+  const utils = trpc.useUtils();
+  return (buildPaths: (wallPaths: string[]) => string[]) =>
+    revalidateForWalls(async () => (await utils.gallery.paths.fetch()).walls, buildPaths);
 }

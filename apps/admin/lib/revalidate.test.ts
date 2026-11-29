@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { revalidatePaths, onRevalidateFailed } from "./revalidate";
+import { revalidatePaths, revalidateForWalls, onRevalidateFailed } from "./revalidate";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -71,6 +71,35 @@ describe("revalidatePaths", () => {
       off();
     }
     expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(listener).toHaveBeenCalledOnce();
+  });
+});
+
+describe("revalidateForWalls", () => {
+  it("waits for a still-loading wall list, then refreshes every wall", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => ({ ok: true, status: 200 }) as Partial<Response>);
+    vi.stubGlobal("fetch", fetchMock);
+    let resolveWalls!: (walls: string[]) => void;
+    const loading = new Promise<string[]>((resolve) => (resolveWalls = resolve));
+    const done = revalidateForWalls(() => loading, (walls) => ["/", ...walls]);
+    expect(fetchMock).not.toHaveBeenCalled();
+    resolveWalls(["/gallery/", "/photographs/"]);
+    await done;
+    expect(JSON.parse(fetchMock.mock.calls[0][1]?.body as string).paths).toEqual(["/", "/gallery/", "/photographs/"]);
+  });
+
+  it("reports failure and sends nothing when the walls cannot be loaded", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const listener = vi.fn();
+    const off = onRevalidateFailed(listener);
+    try {
+      await revalidateForWalls(async () => { throw new Error("offline"); }, (walls) => walls);
+    } finally {
+      off();
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
     expect(listener).toHaveBeenCalledOnce();
   });
 });
