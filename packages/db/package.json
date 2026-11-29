@@ -12,7 +12,8 @@
     "./dimensions": "./src/services/dimensions.ts",
     "./shipping": "./src/services/shipping.ts",
     "./checkout-countries": "./src/services/checkout-countries.ts",
-    "./critique-run": "./src/services/critique-run.ts"
+    "./critique-run": "./src/services/critique-run.ts",
+    "./site-menu": "./src/services/site-menu.ts"
   },
   "scripts": {
     "migrate": "drizzle-kit migrate",
