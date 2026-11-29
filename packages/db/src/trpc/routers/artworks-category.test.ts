@@ -82,3 +82,13 @@ describe("artworks carry a category and photo facts", () => {
     });
   });
 });
+
+describe("artworks.update category check", () => {
+  it("refuses a category that does not exist", async () => {
+    const wall = await category("Real Wall", "photograph", true);
+    const a = await piece("Check Piece", wall.id);
+    await expect(
+      studio.artworks.update({ id: a.id, categoryId: "00000000-0000-4000-8000-000000000009" }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST", message: "That category no longer exists. Pick another one." });
+  });
+});

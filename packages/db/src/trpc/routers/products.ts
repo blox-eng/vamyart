@@ -28,24 +28,31 @@ export function variantDeleteBlockReason(input: {
   return null;
 }
 
+function isPubliclyVisible(a: { published: boolean; deletedAt: Date | null; category: { published: boolean } } | null | undefined) {
+  return !!a && a.published && !a.deletedAt && a.category.published;
+}
+
 export const productsRouter = router({
   getFeatured: publicProcedure.query(async () => {
     const product = await db.query.products.findFirst({
       where: and(eq(products.active, true), eq(products.featured, true)),
-      with: { artwork: true, variants: true },
+      with: { artwork: { with: { category: { columns: { published: true } } } }, variants: true },
     });
-    // A trashed (soft-deleted) artwork must never surface on the public homepage hero.
-    if (!product || product.artwork?.deletedAt) return null;
-    return { ...product, artwork: product.artwork && withoutPalette(product.artwork) };
+    // A trashed, unpublished or hidden-category artwork must never surface on the public homepage hero.
+    if (!product || !isPubliclyVisible(product.artwork)) return null;
+    const { category: _category, ...artwork } = product.artwork!;
+    return { ...product, artwork: withoutPalette(artwork) };
   }),
 
   getByArtworkSlug: publicProcedure
     .input(z.object({ slug: z.string() }))
     .query(async ({ input }) => {
-      const artwork = await db.query.artworks.findFirst({
+      const found = await db.query.artworks.findFirst({
         where: and(eq(artworks.slug, input.slug), isNull(artworks.deletedAt)),
+        with: { category: { columns: { published: true } } },
       });
-      if (!artwork) return null;
+      if (!found || !isPubliclyVisible(found)) return null;
+      const { category: _category, ...artwork } = found;
       const product = await db.query.products.findFirst({
         where: and(eq(products.artworkId, artwork.id), eq(products.active, true)),
         with: { variants: true },

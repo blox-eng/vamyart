@@ -131,6 +131,12 @@ export const artworksRouter = router({
         await assertSlugFree(normalized, id);
         fields.slug = normalized;
       }
+      if (input.categoryId !== undefined) {
+        const [category] = await db.select({ id: categories.id }).from(categories).where(eq(categories.id, input.categoryId));
+        if (!category) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "That category no longer exists. Pick another one." });
+        }
+      }
       const [a] = await db
         .update(artworks)
         .set({ ...fields, updatedAt: new Date() })
