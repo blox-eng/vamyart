@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import React from "react";
 import { CategoryPicker } from "./CategoryPicker";
 import { PieceFacts } from "./PieceFacts";
+import { NewPieceFormBody } from "./NewPieceFormBody";
 import {
   defaultCategoryId, isPhotograph, parseEdition, pieceRefreshPaths, printOrNull, type PieceCategory,
 } from "./piece-category-logic";
@@ -84,5 +85,38 @@ describe("refresh after a category change", () => {
     expect(paths).toEqual(expect.arrayContaining([
       "/gallery/", "/photographs/", "/gallery/collections/sofia/", "/photographs/collections/sofia/", "/gallery/fog-study/",
     ]));
+  });
+});
+
+describe("new piece form body", () => {
+  const values = {
+    title: "", year: "", medium: "", dimensions: "", printProcess: "", excerpt: "", description: "",
+    seoTitle: "", seoDescription: "", status: "available" as const, published: false, categoryId: null,
+  };
+  const render = (categoryId: string, ready = true) =>
+    renderToStaticMarkup(
+      <NewPieceFormBody form={values} setForm={noop} editionText="" setEditionText={noop} categories={cats}
+        categoriesReady={ready} categoryId={categoryId} previewSlug="" pending={false} onSubmit={noop} onCancel={noop} />,
+    );
+
+  it("shows Print, Edition and Size and no Medium for a photograph category", () => {
+    const html = render("ph");
+    expect(html).toContain(">Print<");
+    expect(html).toContain(">Edition<");
+    expect(html).toContain(">Size<");
+    expect(html).toContain("Leave blank for an open edition");
+    expect(html).not.toContain(">Medium<");
+  });
+
+  it("keeps Medium and Dimensions for a painting category", () => {
+    const html = render("p1");
+    expect(html).toContain(">Medium<");
+    expect(html).toContain(">Dimensions<");
+    expect(html).not.toContain(">Print<");
+  });
+
+  it("disables Create until the categories have loaded", () => {
+    expect(render("p1", false)).toMatch(/<button[^>]*disabled=""[^>]*>Create piece<\/button>/);
+    expect(render("p1", true)).not.toMatch(/<button[^>]*disabled=""[^>]*>Create piece<\/button>/);
   });
 });
