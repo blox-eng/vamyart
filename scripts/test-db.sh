@@ -24,6 +24,7 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f "$root/packages/db/scripts/test-bo
 
 # Run with a clean environment: the shell may export live keys (Resend, Stripe,
 # Buttondown) and the production DATABASE_URL. Tests must never reach them.
+# TEST_DB_ISOLATED tells the vitest configs not to reload a checkout's .env.local.
 env -i PATH="$PATH" HOME="$HOME" TERM="${TERM:-dumb}" \
-  DATABASE_URL="$DATABASE_URL" NEXT_PUBLIC_SUPABASE_URL="$NEXT_PUBLIC_SUPABASE_URL" \
+  TEST_DB_ISOLATED=1 DATABASE_URL="$DATABASE_URL" NEXT_PUBLIC_SUPABASE_URL="$NEXT_PUBLIC_SUPABASE_URL" \
   "$@"
