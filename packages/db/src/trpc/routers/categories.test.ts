@@ -2,7 +2,7 @@ import { describe, it, expect, afterAll } from "vitest";
 import { eq, inArray } from "drizzle-orm";
 import { createCaller } from "../root";
 import { db } from "../../client";
-import { artworks, categories } from "../../schema";
+import { artworks, categories, siteMenu } from "../../schema";
 import { paintingCategoryId } from "../../test-utils/category";
 
 const caller = createCaller({ db, userId: "test-admin" } as const);
@@ -201,5 +201,49 @@ describe("categories.listPublic", () => {
       seoTitle: "S",
       seoDescription: null,
     });
+  });
+});
+
+describe("categories.update of Paintings", () => {
+  it("refuses to hide it, because /gallery/ depends on it", async () => {
+    await expect(
+      caller.categories.update({ id: await paintingCategoryId(), published: false }),
+    ).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: "Paintings stays shown, because /gallery/ and every piece page depend on it.",
+    });
+    const row = await db.query.categories.findFirst({ where: eq(categories.id, await paintingCategoryId()) });
+    expect(row?.published).toBe(true);
+  });
+});
+
+describe("categories.delete while the menu links to it", () => {
+  async function withMenu(menu: { items: unknown[]; button: unknown }, run: () => Promise<void>) {
+    const before = await db.query.siteMenu.findFirst({ where: eq(siteMenu.id, 1) });
+    await db.update(siteMenu).set(menu as never).where(eq(siteMenu.id, 1));
+    try {
+      await run();
+    } finally {
+      await db.update(siteMenu).set({ items: before!.items, button: before!.button }).where(eq(siteMenu.id, 1));
+    }
+  }
+  const message = "The menu still links to this category. Remove it from the menu first.";
+
+  it("is refused for a menu item", async () => {
+    const c = await category("In Menu");
+    await withMenu({ items: [{ label: "Fog", target: { type: "category", id: c.id } }], button: null }, async () => {
+      await expect(caller.categories.delete({ id: c.id })).rejects.toMatchObject({ code: "CONFLICT", message });
+    });
+    await caller.categories.delete({ id: c.id });
+  });
+
+  it("is refused for the button", async () => {
+    const c = await category("On Button");
+    await withMenu(
+      { items: [], button: { label: "Fog", target: { type: "category", id: c.id } } },
+      async () => {
+        await expect(caller.categories.delete({ id: c.id })).rejects.toMatchObject({ code: "CONFLICT", message });
+      },
+    );
   });
 });

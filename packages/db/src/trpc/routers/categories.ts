@@ -3,7 +3,7 @@ import { eq, and, ne, sql, asc } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure, publicProcedure } from "../index";
 import { db } from "../../client";
-import { artworks, categories } from "../../schema";
+import { artworks, categories, siteMenu } from "../../schema";
 import { slugify } from "./artworks";
 
 const RESERVED_SLUGS = ["api", "about", "letters", "order", "get-a-piece", "images", "_next", "studio", "gallery"];
@@ -92,6 +92,15 @@ export const categoriesRouter = router({
     )
     .mutation(async ({ input }) => {
       const { id, slug, ...rest } = input;
+      if (rest.published === false) {
+        const [target] = await db.select({ slug: categories.slug }).from(categories).where(eq(categories.id, id));
+        if (target?.slug === PAINTINGS_SLUG) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Paintings stays shown, because /gallery/ and every piece page depend on it.",
+          });
+        }
+      }
       let normalized: string | undefined;
       if (slug !== undefined) {
         normalized = slugify(slug);
@@ -124,6 +133,14 @@ export const categoriesRouter = router({
       throw new TRPCError({
         code: "BAD_REQUEST",
         message: "Paintings can't be deleted, because /gallery/ and every piece page depend on it.",
+      });
+    }
+    const [menuRow] = await db.select().from(siteMenu).where(eq(siteMenu.id, 1));
+    const menuTargets = [...(menuRow?.items ?? []), ...(menuRow?.button ? [menuRow.button] : [])];
+    if (menuTargets.some(({ target }) => target.type === "category" && target.id === input.id)) {
+      throw new TRPCError({
+        code: "CONFLICT",
+        message: "The menu still links to this category. Remove it from the menu first.",
       });
     }
     const [counts] = await db
