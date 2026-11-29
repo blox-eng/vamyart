@@ -9,6 +9,7 @@ import { orientationOf, parseDimensionsCm } from "../../services/dimensions";
 import { publicProducts } from "../../services/public-products";
 import { artworks, categories, products, productVariants, orders, auctions } from "../../schema";
 import { publicPalette } from "../../services/public-palette";
+import { wallPath } from "../../services/site-menu";
 
 async function firstPaintingCategoryId(): Promise<string> {
   const [row] = await db
@@ -59,6 +60,9 @@ const contentFields = {
   sortOrder: z.number().int().optional(),
   seoTitle: z.string().nullable().optional(),
   seoDescription: z.string().nullable().optional(),
+  categoryId: z.string().uuid().optional(),
+  printProcess: z.string().trim().nullable().optional(),
+  editionSize: z.number().int().positive().nullable().optional(),
 };
 
 // Throws CONFLICT if slug is taken by a different artwork.
@@ -83,7 +87,7 @@ export const artworksRouter = router({
   }),
 
   create: protectedProcedure
-    .input(z.object(contentFields).extend({ categoryId: z.string().uuid().optional() }))
+    .input(z.object(contentFields))
     .mutation(async ({ input }) => {
       const categoryId = input.categoryId ?? (await firstPaintingCategoryId());
       const slug = slugify(input.slug ?? input.title);
@@ -107,6 +111,8 @@ export const artworksRouter = router({
           sortOrder: input.sortOrder ?? 0,
           seoTitle: input.seoTitle ?? null,
           seoDescription: input.seoDescription ?? null,
+          printProcess: input.printProcess || null,
+          editionSize: input.editionSize ?? null,
         })
         .returning();
       return a;
@@ -228,14 +234,16 @@ export const artworksRouter = router({
           orderBy: (img, { asc }) => [asc(img.sortOrder)],
         },
         collections: { with: { collection: true } },
+        category: { columns: { slug: true, published: true } },
       },
     });
-    return rows.map((a) => {
+    return rows.filter((a) => a.category.published).map((a) => {
       const primary = a.images.find((img) => img.isPrimary) ?? a.images[0] ?? null;
       return {
         id: a.id,
         slug: a.slug,
         title: a.title,
+        categorySlug: a.category.slug,
         excerpt: a.excerpt,
         medium: a.medium,
         dimensions: a.dimensions,
@@ -267,9 +275,10 @@ export const artworksRouter = router({
           images: { orderBy: (img, { asc }) => [asc(img.sortOrder)] },
           product: { with: { variants: true, shippingMethod: true } },
           auction: true,
+          category: true,
         },
       });
-      if (!a || !a.published || a.deletedAt) return null;
+      if (!a || !a.published || a.deletedAt || !a.category.published) return null;
       const primary = a.images.find((img) => img.isPrimary) ?? a.images[0] ?? null;
       const imageUrl = (storagePath: string) =>
         `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/artwork-images/${storagePath}`;
@@ -280,6 +289,14 @@ export const artworksRouter = router({
         year: a.year,
         medium: a.medium,
         dimensions: a.dimensions,
+        printProcess: a.printProcess,
+        editionSize: a.editionSize,
+        category: {
+          slug: a.category.slug,
+          title: a.category.title,
+          kind: a.category.kind,
+          wallPath: wallPath(a.category.slug),
+        },
         dimensionsCm: parseDimensionsCm(a.dimensions, orientationOf(primary?.width, primary?.height)),
         status: a.status,
         sold: isPieceSold(a.status, a.product.flatMap((p) => p.variants)),
