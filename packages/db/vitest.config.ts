@@ -7,6 +7,6 @@ export default defineConfig({
     envDir: process.env.TEST_DB_ISOLATED ? "./scripts/empty-env" : "../../",
     // Test files share one database (seeded categories, the single menu row).
     fileParallelism: false,
-    setupFiles: ["./src/test/no-real-email.ts"],
+    setupFiles: ["./src/test/test-db-only.ts", "./src/test/no-real-email.ts"],
   },
 });
