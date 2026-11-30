@@ -56,13 +56,15 @@ const DISPATCH_TIMEOUT_MS = 10_000;
 const staleFor = (status: keyof typeof STALE_AFTER_MS) =>
   and(eq(critiqueRuns.status, status), lt(critiqueRuns.updatedAt, new Date(Date.now() - STALE_AFTER_MS[status])));
 
-// Only a run still queued: a slow 202 can arrive after the function has claimed it.
-async function failRun(runId: string, error: string): Promise<never> {
-  await db
+// Only a run still queued: a slow 202 can arrive after the function has claimed
+// it. Then the run is underway, so the artist sees it instead of an error.
+async function failRun(runId: string, error: string): Promise<void> {
+  const failed = await db
     .update(critiqueRuns)
     .set({ status: "failed", error, updatedAt: new Date() })
-    .where(and(eq(critiqueRuns.id, runId), eq(critiqueRuns.status, "queued")));
-  throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: error });
+    .where(and(eq(critiqueRuns.id, runId), eq(critiqueRuns.status, "queued")))
+    .returning({ id: critiqueRuns.id });
+  if (failed.length > 0) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: error });
 }
 
 // Background function on Netlify (a run outlives a normal request); inline only in

@@ -4,15 +4,19 @@ import type { SQL } from "drizzle-orm";
 
 const updates: Record<string, unknown>[] = [];
 const conditions: SQL[] = [];
+// True when the background function has already moved the run past "queued".
+let claimed = false;
 
 vi.mock("../../client", () => ({
   db: {
     insert: () => ({ values: () => ({ returning: async () => [{ id: "run-1" }] }) }),
     update: () => ({
       set: (values: Record<string, unknown>) => ({
-        where: async (condition: SQL) => {
+        where: (condition: SQL) => {
           updates.push(values);
           conditions.push(condition);
+          const done = Promise.resolve();
+          return Object.assign(done, { returning: async () => (claimed ? [] : [{ id: "run-1" }]) });
         },
       }),
     }),
@@ -41,6 +45,7 @@ const input = {
 beforeEach(() => {
   updates.length = 0;
   conditions.length = 0;
+  claimed = false;
   vi.mocked(runCritique).mockClear();
   vi.stubEnv("CRITIQUE_FN_SECRET", "s3cret");
   vi.stubEnv("URL", "https://studio.example");
@@ -67,6 +72,12 @@ describe("critique.create dispatch", () => {
     const { sql, params } = new PgDialect().sqlToQuery(conditions[0]);
     expect(sql).toMatch(/"status" = \$\d/);
     expect(params).toContain("queued");
+  });
+
+  it("opens the run instead of reporting a failure when the function claimed it before the slow 202", async () => {
+    claimed = true;
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new DOMException("The operation was aborted due to timeout", "TimeoutError"); }));
+    await expect(caller.critique.create(input)).resolves.toEqual({ id: "run-1" });
   });
 
   it("marks the run failed when the function can't be reached", async () => {
