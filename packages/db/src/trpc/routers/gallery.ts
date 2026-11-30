@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { router, publicProcedure, protectedProcedure } from "../index";
 import { db } from "../../client";
@@ -129,6 +129,13 @@ export const galleryRouter = router({
   wall: publicProcedure
     .input(z.object({ categorySlug: z.string().min(1).default("gallery"), collectionSlug: z.string().min(1).optional() }))
     .query(async ({ input }) => {
+      // Scanners hit every address; turn them away with one small query.
+      const [known] = await db
+        .select({ id: categories.id })
+        .from(categories)
+        .where(and(eq(categories.slug, input.categorySlug), eq(categories.published, true)));
+      if (!known) throw new TRPCError({ code: "NOT_FOUND", message: "Wall not found" });
+
       const { collectionRows, orderCollections, toPieces, menuItems, publishedCategories, piecesOf } =
         await loadGallery();
       const category = publishedCategories.find((c) => c.slug === input.categorySlug);

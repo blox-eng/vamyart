@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { eq, inArray } from "drizzle-orm";
 import { createCaller } from "../root";
 import { db } from "../../client";
@@ -146,6 +146,16 @@ describe("gallery router", () => {
 
   it("an unknown category is NOT_FOUND", async () => {
     await expect(caller.gallery.wall({ categorySlug: "nope-" + suffix })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("a junk address is turned away before the whole gallery is loaded", async () => {
+    const loadPieces = vi.spyOn(db.query.artworks, "findMany");
+    try {
+      await expect(caller.gallery.wall({ categorySlug: "wp-login.php" })).rejects.toMatchObject({ code: "NOT_FOUND" });
+      expect(loadPieces).not.toHaveBeenCalled();
+    } finally {
+      loadPieces.mockRestore();
+    }
   });
 
   it("returns the category with its heading, seo and wall path", async () => {
