@@ -9,7 +9,13 @@ vi.mock('@vamy/db/trpc', () => ({
                 ],
             },
             gallery: {
-                wall: async () => ({ filters: [{ slug: 'studies', updatedAt: '2026-10-01T00:00:00Z' }] }),
+                paths: async () => ({
+                    walls: ['/gallery/', '/photographs/'],
+                    collections: [
+                        { categorySlug: 'gallery', collectionSlug: 'studies', path: '/gallery/collections/studies/', updatedAt: '2026-10-01T00:00:00Z' },
+                        { categorySlug: 'photographs', collectionSlug: 'lens', path: '/photographs/collections/lens/', updatedAt: '2026-10-02T00:00:00Z' },
+                    ],
+                }),
             },
         }),
     },
@@ -23,6 +29,13 @@ describe('sitemap', () => {
         const piece = (await sitemap()).find((e) => e.url.endsWith('/gallery/never/'));
         expect(piece?.images).toEqual(['https://cdn/never.jpg', 'https://cdn/never-2.jpg']);
         expect(piece?.lastModified).toEqual(new Date('2026-10-15T00:00:00Z'));
+    });
+    it('lists every wall and the collection pages on it', async () => {
+        const urls = (await sitemap()).map((e) => e.url);
+        expect(urls).toContain('https://vamy.art/photographs/');
+        expect(urls).toContain('https://vamy.art/photographs/collections/lens/');
+        expect(urls).toContain('https://vamy.art/gallery/collections/studies/');
+        expect(urls.filter((u) => u === 'https://vamy.art/gallery/')).toHaveLength(1);
     });
     it('drops the fields Google ignores and invented dates', async () => {
         for (const e of await sitemap()) {

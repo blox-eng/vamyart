@@ -190,15 +190,19 @@ describe("gallery router", () => {
   it("paths lists published walls and per-wall collections", async () => {
     const paths = await caller.gallery.paths();
     expect(paths.walls).toEqual(expect.arrayContaining(["/gallery/", `/${photoSlug}/`]));
-    expect(paths.collections).toEqual(
+    const pages = paths.collections.map((c) => c.path);
+    expect(pages).toEqual(
       expect.arrayContaining([
-        { categorySlug: "gallery", collectionSlug: slug("g-on") },
-        { categorySlug: photoSlug, collectionSlug: slug("g-on") },
-        { categorySlug: photoSlug, collectionSlug: slug("g-photoonly") },
+        `/gallery/collections/${slug("g-on")}/`,
+        `/${photoSlug}/collections/${slug("g-on")}/`,
+        `/${photoSlug}/collections/${slug("g-photoonly")}/`,
       ]),
     );
-    expect(paths.collections).not.toContainEqual({ categorySlug: "gallery", collectionSlug: slug("g-photoonly") });
-    expect(paths.collections).not.toContainEqual({ categorySlug: photoSlug, collectionSlug: slug("g-off") });
+    expect(pages).not.toContain(`/gallery/collections/${slug("g-photoonly")}/`);
+    expect(pages).not.toContain(`/${photoSlug}/collections/${slug("g-off")}/`);
+    expect(paths.collections).toContainEqual(
+      expect.objectContaining({ categorySlug: photoSlug, collectionSlug: slug("g-photoonly"), updatedAt: expect.any(String) }),
+    );
   });
   it("allPublicPaths lists every wall, wall collection, published piece and fixed page", async () => {
     const paths = await caller.gallery.allPublicPaths();

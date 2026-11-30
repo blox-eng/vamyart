@@ -188,7 +188,12 @@ export const galleryRouter = router({
     return {
       walls: publishedCategories.map((c) => wallPath(c.slug)),
       collections: publishedCategories.flatMap((c) =>
-        publicFilters(orderCollections, piecesOf(c.id)).map((f) => ({ categorySlug: c.slug, collectionSlug: f.slug }))
+        publicFilters(orderCollections, piecesOf(c.id)).map((f) => ({
+          categorySlug: c.slug,
+          collectionSlug: f.slug,
+          path: `${wallPath(c.slug)}collections/${f.slug}/`,
+          updatedAt: f.updatedAt,
+        }))
       ),
     };
   }),
