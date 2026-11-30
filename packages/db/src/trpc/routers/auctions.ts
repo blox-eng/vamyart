@@ -1,17 +1,16 @@
 import { z } from "zod";
-import { eq, and, isNull } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { router, publicProcedure, protectedProcedure } from "../index";
 import { db } from "../../client";
 import { auctions, artworks, bids } from "../../schema";
 import { notifyLostBidders } from "../../services/lost-bidder-notify";
+import { visibleArtworkBySlug } from "../../services/visible-artwork";
 
 export const auctionsRouter = router({
   getByArtworkSlug: publicProcedure
     .input(z.object({ slug: z.string() }))
     .query(async ({ input }) => {
-      const artwork = await db.query.artworks.findFirst({
-        where: and(eq(artworks.slug, input.slug), isNull(artworks.deletedAt)),
-      });
+      const artwork = await visibleArtworkBySlug(input.slug);
       if (!artwork) return null;
 
       return db.query.auctions.findFirst({

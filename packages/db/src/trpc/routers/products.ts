@@ -1,12 +1,13 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { eq, and, isNull } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { detectRestockTransition, notifyWaitlistForVariant } from "../../services/restock-notify";
 import { publicProducts } from "../../services/public-products";
 import { router, publicProcedure, protectedProcedure } from "../index";
 import { db } from "../../client";
-import { products, productVariants, artworks, orders, auctions, certificates } from "../../schema";
+import { products, productVariants, orders, auctions, certificates } from "../../schema";
 import { withoutPalette } from "../../services/public-palette";
+import { visibleArtworkBySlug } from "../../services/visible-artwork";
 
 // Orders and auctions reference a variant with RESTRICT — deleting a variant they
 // point at would orphan financial/auction history, so block it (deactivate instead).
@@ -47,12 +48,8 @@ export const productsRouter = router({
   getByArtworkSlug: publicProcedure
     .input(z.object({ slug: z.string() }))
     .query(async ({ input }) => {
-      const found = await db.query.artworks.findFirst({
-        where: and(eq(artworks.slug, input.slug), isNull(artworks.deletedAt)),
-        with: { category: { columns: { published: true } } },
-      });
-      if (!found || !isPubliclyVisible(found)) return null;
-      const { category: _category, ...artwork } = found;
+      const artwork = await visibleArtworkBySlug(input.slug);
+      if (!artwork) return null;
       const product = await db.query.products.findFirst({
         where: and(eq(products.artworkId, artwork.id), eq(products.active, true)),
         with: { variants: true },
@@ -79,9 +76,7 @@ export const productsRouter = router({
   listByArtworkSlug: publicProcedure
     .input(z.object({ slug: z.string() }))
     .query(async ({ input }) => {
-      const artwork = await db.query.artworks.findFirst({
-        where: and(eq(artworks.slug, input.slug), isNull(artworks.deletedAt)),
-      });
+      const artwork = await visibleArtworkBySlug(input.slug);
       if (!artwork) return [];
 
       return publicProducts(
