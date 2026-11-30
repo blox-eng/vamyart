@@ -49,10 +49,6 @@ ALTER TABLE "artworks" ALTER COLUMN "category_id" SET NOT NULL;
 --> statement-breakpoint
 ALTER TABLE "artworks" ADD CONSTRAINT "artworks_category_id_categories_id_fk" FOREIGN KEY ("category_id") REFERENCES "public"."categories"("id") ON DELETE restrict ON UPDATE no action;
 --> statement-breakpoint
-UPDATE "collections" SET "deleted_at" = now(), "updated_at" = now() WHERE "slug" = 'photography';
---> statement-breakpoint
-DELETE FROM "artwork_collections" WHERE "collection_id" IN (SELECT "id" FROM "collections" WHERE "slug" = 'photography');
---> statement-breakpoint
 INSERT INTO "site_menu" ("id", "items", "button") VALUES (
 	1,
 	jsonb_build_array(
