@@ -2,6 +2,7 @@ import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { createServerClient } from "@supabase/ssr";
 import { appRouter } from "@vamy/db/trpc";
 import { db } from "@vamy/db";
+import { studioUserId } from "@/lib/studio-access";
 
 async function createAdminContext({ req }: { req: Request }) {
   const supabase = createServerClient(
@@ -26,7 +27,7 @@ async function createAdminContext({ req }: { req: Request }) {
 
   const { data: { user } } = await supabase.auth.getUser();
 
-  return { db, userId: user?.id ?? null };
+  return { db, userId: studioUserId(user) };
 }
 
 const handler = (req: Request) =>
