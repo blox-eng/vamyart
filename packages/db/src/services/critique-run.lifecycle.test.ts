@@ -90,4 +90,11 @@ describe("runCritique", () => {
     await runCritique("run-1");
     expect(store.row).toMatchObject({ status: "done", result: read, costUsd: "0.0012", model: CRITIQUE_MODELS[0] });
   });
+
+  it("records the cost of a paid reply it cannot read", async () => {
+    queuedRun();
+    fetchMock.mockImplementationOnce(async () => new Response(JSON.stringify({ choices: [{ message: { content: "sorry, no JSON" } }], usage: { cost: 0.003 } })));
+    await runCritique("run-1");
+    expect(store.row).toMatchObject({ status: "failed", costUsd: "0.003" });
+  });
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { requestCritique } from "./critique-run";
+import { isStaleRun, requestCritique } from "./critique-run";
 
 const read = {
   answer: "The shadows are too warm.",
@@ -87,5 +87,24 @@ describe("requestCritique", () => {
   it("surfaces provider errors", async () => {
     const fetchImpl = fakeFetch({ error: { message: "model not found" } }, 404);
     await expect(requestCritique({ ...input, fetchImpl })).rejects.toThrow(/404.*model not found/);
+  });
+});
+
+describe("isStaleRun", () => {
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+
+  it("gives up on a run the function never picked up after two minutes", () => {
+    expect(isStaleRun({ status: "queued", updatedAt: ago(3) })).toBe(true);
+    expect(isStaleRun({ status: "queued", updatedAt: ago(1) })).toBe(false);
+  });
+
+  it("gives a running run the function's 15-minute ceiling", () => {
+    expect(isStaleRun({ status: "running", updatedAt: ago(3) })).toBe(false);
+    expect(isStaleRun({ status: "running", updatedAt: ago(17) })).toBe(true);
+  });
+
+  it("never calls a finished run stale", () => {
+    expect(isStaleRun({ status: "done", updatedAt: ago(600) })).toBe(false);
+    expect(isStaleRun({ status: "failed", updatedAt: ago(600) })).toBe(false);
   });
 });

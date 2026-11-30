@@ -31,6 +31,8 @@ type Row = Swatch & { key: string; solve: boolean };
 const rowsFrom = (swatches: Swatch[]): Row[] =>
   swatches.map((s) => ({ ...s, key: crypto.randomUUID(), solve: !s.recipe }));
 
+export const partCount = (typed: string) => Math.max(1, Math.min(20, Math.round(Number(typed)) || 1));
+
 export function PaletteEditor({ initial, artworkId: initialArtworkId }: { initial: Swatch[]; artworkId: string | null }) {
   const toast = useToast();
   const utils = trpc.useUtils();
@@ -220,7 +222,7 @@ function SwatchAdjust({
               max={20}
               value={n}
               aria-label="Parts"
-              onChange={(e) => setParts(parts.map((p, j) => (j === k ? [p[0], Math.max(1, Math.min(20, Number(e.target.value) || 1))] : p)))}
+              onChange={(e) => setParts(parts.map((p, j) => (j === k ? [p[0], partCount(e.target.value)] : p)))}
               className="w-16 border px-2 min-h-10 rounded text-sm"
             />
             <button type="button" onClick={() => setParts(parts.filter((_, j) => j !== k))} className="border px-2 min-h-10 rounded text-xs" aria-label="Remove tube">×</button>

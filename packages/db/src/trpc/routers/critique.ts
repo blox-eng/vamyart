@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { and, desc, eq, inArray, lt } from "drizzle-orm";
+import { and, desc, eq, lt, or } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure } from "../index";
 import { db } from "../../client";
 import { artworks, critiqueRuns } from "../../schema";
 import { getStorageClient } from "../../services/storage";
-import { CRITIQUE_BUCKET, CRITIQUE_MODELS, runCritique, STALE_RUN_MS } from "../../services/critique-run";
+import { CRITIQUE_BUCKET, CRITIQUE_MODELS, isStaleRun, runCritique, STALE_AFTER_MS } from "../../services/critique-run";
 import { extForContentType } from "./artworkImages";
 import { MAP, PLACES } from "@vamy/palette";
 
@@ -52,24 +52,28 @@ export const measurementsSchema = z.object({
 });
 
 const DISPATCH_TIMEOUT_MS = 10_000;
-const ACTIVE = ["queued", "running"];
 
-const isStale = (run: { status: string; updatedAt: Date }) =>
-  ACTIVE.includes(run.status) && Date.now() - run.updatedAt.getTime() > STALE_RUN_MS;
+const staleFor = (status: keyof typeof STALE_AFTER_MS) =>
+  and(eq(critiqueRuns.status, status), lt(critiqueRuns.updatedAt, new Date(Date.now() - STALE_AFTER_MS[status])));
 
+// Only a run still queued: a slow 202 can arrive after the function has claimed it.
 async function failRun(runId: string, error: string): Promise<never> {
-  await db.update(critiqueRuns).set({ status: "failed", error, updatedAt: new Date() }).where(eq(critiqueRuns.id, runId));
+  await db
+    .update(critiqueRuns)
+    .set({ status: "failed", error, updatedAt: new Date() })
+    .where(and(eq(critiqueRuns.id, runId), eq(critiqueRuns.status, "queued")));
   throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: error });
 }
 
 // Background function on Netlify (a run outlives a normal request); inline only in
 // local dev, because a deployed request is frozen once it responds.
 // The function's address comes from Netlify's own deploy URL, never from the request,
-// so a forged Host header can't redirect the bearer secret. DEPLOY_PRIME_URL is this
-// deploy's own address, so a preview runs its own function, not production's.
+// so a forged Host header can't redirect the bearer secret. DEPLOY_URL is this
+// deploy's own address, so neither a preview nor a rolled-back production runs
+// another deploy's function.
 async function dispatch(runId: string) {
   const secret = process.env.CRITIQUE_FN_SECRET;
-  const base = process.env.DEPLOY_PRIME_URL || process.env.URL;
+  const base = process.env.DEPLOY_URL || process.env.URL;
   if (!secret || !base) {
     if (process.env.NODE_ENV === "production") {
       return failRun(runId, "The critique function is not configured (CRITIQUE_FN_SECRET or the site URL is missing).");
@@ -141,15 +145,14 @@ export const critiqueRouter = router({
     .query(async ({ input }) => {
       let [run] = await db.select().from(critiqueRuns).where(eq(critiqueRuns.id, input.id));
       if (!run) throw new TRPCError({ code: "NOT_FOUND", message: "Critique not found" });
-      if (isStale(run)) {
+      if (isStaleRun(run)) {
         // Guarded so a run that finished meanwhile keeps its result.
         const [failed] = await db
           .update(critiqueRuns)
           .set({ status: "failed", error: "The critique stopped before finishing. Run it again.", updatedAt: new Date() })
           .where(and(
             eq(critiqueRuns.id, run.id),
-            inArray(critiqueRuns.status, ACTIVE),
-            lt(critiqueRuns.updatedAt, new Date(Date.now() - STALE_RUN_MS)),
+            or(staleFor("queued"), staleFor("running")),
           ))
           .returning();
         [run] = failed ? [failed] : await db.select().from(critiqueRuns).where(eq(critiqueRuns.id, input.id));
@@ -171,7 +174,7 @@ export const critiqueRouter = router({
       .from(critiqueRuns)
       .orderBy(desc(critiqueRuns.createdAt))
       .limit(30);
-    return runs.map((r) => (isStale(r) ? { ...r, status: "failed" } : r));
+    return runs.map((r) => (isStaleRun(r) ? { ...r, status: "failed" } : r));
   }),
 
   savePalette: protectedProcedure

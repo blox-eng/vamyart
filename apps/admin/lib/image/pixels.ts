@@ -34,6 +34,25 @@ export function withWhiteBalance(px: Pixels, gains: [number, number, number] | n
   return gains ? { ...px, data: applyGains(px.data, gains) } : px;
 }
 
+// Full-size copy of the upload with the tapped cast removed, so the model reads
+// the same colour the swatches and measurements describe.
+const UPLOAD_QUALITY = 0.92;
+export async function whiteBalancedBlob(blob: Blob, gains: [number, number, number]): Promise<Blob> {
+  const bitmap = await createImageBitmap(blob, { imageOrientation: "from-image" });
+  const canvas = document.createElement("canvas");
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  const ctx = canvas.getContext("2d")!;
+  ctx.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  image.data.set(applyGains(image.data, gains));
+  ctx.putImageData(image, 0, 0);
+  const out = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, blob.type, UPLOAD_QUALITY));
+  if (!out) throw new Error("Could not prepare the colour-corrected photo");
+  return out;
+}
+
 function paint(canvas: HTMLCanvasElement, px: Pixels, shade: (i: number) => [number, number, number]) {
   canvas.width = px.width;
   canvas.height = px.height;

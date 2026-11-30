@@ -16,9 +16,23 @@ export const CRITIQUE_MODELS = [
 ] as const;
 
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
-const REQUEST_TIMEOUT_MS = 180_000;
-// A run older than this is dead: the background function has a 15-minute ceiling.
-export const STALE_RUN_MS = 16 * 60_000;
+// Slow reasoning models can take minutes; the background function allows 15.
+const REQUEST_TIMEOUT_MS = 600_000;
+// A run the background function never picked up is dead after two minutes.
+// One it is working on gets the function's 15-minute ceiling.
+export const STALE_AFTER_MS = { queued: 2 * 60_000, running: 16 * 60_000 } as const;
+
+export function isStaleRun(run: { status: string; updatedAt: Date }): boolean {
+  const limit = STALE_AFTER_MS[run.status as keyof typeof STALE_AFTER_MS];
+  return limit !== undefined && Date.now() - run.updatedAt.getTime() > limit;
+}
+
+// A reply OpenRouter billed for but that could not be read: keeps the cost.
+class UnreadableReplyError extends Error {
+  constructor(message: string, readonly costUsd: number | null) {
+    super(message);
+  }
+}
 
 const SYSTEM_PROMPT = `You are a studio mentor giving a painter honest, specific feedback on a photo of their painting.
 Describe before you judge: ground every remark in what is visible in the image and in the measured palette you are given.
@@ -114,7 +128,12 @@ export async function requestCritique({
   const body = await res.json().catch(() => null);
   if (!res.ok) throw new Error(`OpenRouter ${res.status}: ${body?.error?.message ?? res.statusText}`);
 
-  const read = parseRead(body);
+  let read: CritiqueRead;
+  try {
+    read = parseRead(body);
+  } catch (err) {
+    throw new UnreadableReplyError(err instanceof Error ? err.message : String(err), body?.usage?.cost ?? null);
+  }
   // The schema can't pin the array length; a miscount shouldn't throw away a paid read.
   // Missing names stay empty, and the artist names them in the editor.
   const names: unknown[] = Array.isArray(read.swatchNames) ? read.swatchNames : [];
@@ -153,7 +172,12 @@ export async function runCritique(runId: string): Promise<void> {
   } catch (err) {
     await db
       .update(critiqueRuns)
-      .set({ status: "failed", error: err instanceof Error ? err.message : String(err), updatedAt: new Date() })
+      .set({
+        status: "failed",
+        error: err instanceof Error ? err.message : String(err),
+        ...(err instanceof UnreadableReplyError && err.costUsd !== null && { costUsd: err.costUsd.toString() }),
+        updatedAt: new Date(),
+      })
       .where(eq(critiqueRuns.id, runId));
   }
 }
