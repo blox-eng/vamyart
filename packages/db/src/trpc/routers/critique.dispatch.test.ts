@@ -1,11 +1,21 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { PgDialect } from "drizzle-orm/pg-core";
+import type { SQL } from "drizzle-orm";
 
 const updates: Record<string, unknown>[] = [];
+const conditions: SQL[] = [];
 
 vi.mock("../../client", () => ({
   db: {
     insert: () => ({ values: () => ({ returning: async () => [{ id: "run-1" }] }) }),
-    update: () => ({ set: (values: Record<string, unknown>) => ({ where: async () => void updates.push(values) }) }),
+    update: () => ({
+      set: (values: Record<string, unknown>) => ({
+        where: async (condition: SQL) => {
+          updates.push(values);
+          conditions.push(condition);
+        },
+      }),
+    }),
   },
 }));
 
@@ -30,10 +40,12 @@ const input = {
 
 beforeEach(() => {
   updates.length = 0;
+  conditions.length = 0;
   vi.mocked(runCritique).mockClear();
   vi.stubEnv("CRITIQUE_FN_SECRET", "s3cret");
   vi.stubEnv("URL", "https://studio.example");
-  vi.stubEnv("DEPLOY_PRIME_URL", "https://deploy-preview-60--studio.example");
+  vi.stubEnv("DEPLOY_URL", "https://6750aa1b--studio.example");
+  vi.stubEnv("DEPLOY_PRIME_URL", "https://main--studio.example");
 });
 
 afterEach(() => {
@@ -42,11 +54,19 @@ afterEach(() => {
 });
 
 describe("critique.create dispatch", () => {
-  it("calls this deploy's background function, not production's", async () => {
+  it("calls this deploy's own background function, not the branch's newest deploy", async () => {
     const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response(null, { status: 202 }));
     vi.stubGlobal("fetch", fetchMock);
     await caller.critique.create(input);
-    expect(fetchMock.mock.calls[0][0]).toBe("https://deploy-preview-60--studio.example/.netlify/functions/critique-run-background");
+    expect(fetchMock.mock.calls[0][0]).toBe("https://6750aa1b--studio.example/.netlify/functions/critique-run-background");
+  });
+
+  it("leaves a run alone that the function already claimed when the dispatch times out", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new DOMException("The operation was aborted due to timeout", "TimeoutError"); }));
+    await expect(caller.critique.create(input)).rejects.toThrow(/Could not start critique/);
+    const { sql, params } = new PgDialect().sqlToQuery(conditions[0]);
+    expect(sql).toMatch(/"status" = \$\d/);
+    expect(params).toContain("queued");
   });
 
   it("marks the run failed when the function can't be reached", async () => {
