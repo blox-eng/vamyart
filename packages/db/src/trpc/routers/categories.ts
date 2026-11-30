@@ -129,46 +129,49 @@ export const categoriesRouter = router({
       return row;
     }),
 
-  delete: protectedProcedure.input(z.object({ id: z.string().uuid() })).mutation(async ({ input }) => {
-    const [target] = await db.select({ slug: categories.slug }).from(categories).where(eq(categories.id, input.id));
-    if (target?.slug === PAINTINGS_SLUG) {
-      throw new TRPCError({
-        code: "BAD_REQUEST",
-        message: "Paintings can't be deleted, because /gallery/ and every piece page depend on it.",
-      });
-    }
-    const [menuRow] = await db.select().from(siteMenu).where(eq(siteMenu.id, 1));
-    const menuTargets = [...(menuRow?.items ?? []), ...(menuRow?.button ? [menuRow.button] : [])];
-    if (menuTargets.some(({ target }) => target.type === "category" && target.id === input.id)) {
-      throw new TRPCError({
-        code: "CONFLICT",
-        message: "The menu still links to this category. Remove it from the menu first.",
-      });
-    }
-    const [counts] = await db
-      .select({
-        live: sql<number>`count(*) filter (where ${artworks.deletedAt} is null)::int`,
-        deleted: sql<number>`count(*) filter (where ${artworks.deletedAt} is not null)::int`,
-      })
-      .from(artworks)
-      .where(eq(artworks.categoryId, input.id));
-    if (counts.live > 0) {
-      const n = counts.live;
-      throw new TRPCError({
-        code: "CONFLICT",
-        message: `${n} ${plural(n, "piece still belongs", "pieces still belong")} here. Move ${plural(n, "it", "them")} to another category first.`,
-      });
-    }
-    if (counts.deleted > 0) {
-      const n = counts.deleted;
-      throw new TRPCError({
-        code: "CONFLICT",
-        message: `${n} deleted ${plural(n, "piece still belongs", "pieces still belong")} here. Restore and move ${plural(n, "it", "them")}, or delete ${plural(n, "it", "them")} for good.`,
-      });
-    }
-    await db.delete(categories).where(eq(categories.id, input.id));
-    return { id: input.id };
-  }),
+  delete: protectedProcedure.input(z.object({ id: z.string().uuid() })).mutation(async ({ input }) =>
+    // Locks the menu row, as menu.save does, so a save linking this category can't land in between.
+    db.transaction(async (tx) => {
+      const [menuRow] = await tx.select().from(siteMenu).where(eq(siteMenu.id, 1)).for("update");
+      const [target] = await tx.select({ slug: categories.slug }).from(categories).where(eq(categories.id, input.id));
+      if (target?.slug === PAINTINGS_SLUG) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Paintings can't be deleted, because /gallery/ and every piece page depend on it.",
+        });
+      }
+      const menuTargets = [...(menuRow?.items ?? []), ...(menuRow?.button ? [menuRow.button] : [])];
+      if (menuTargets.some(({ target }) => target.type === "category" && target.id === input.id)) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "The menu still links to this category. Remove it from the menu first.",
+        });
+      }
+      const [counts] = await tx
+        .select({
+          live: sql<number>`count(*) filter (where ${artworks.deletedAt} is null)::int`,
+          deleted: sql<number>`count(*) filter (where ${artworks.deletedAt} is not null)::int`,
+        })
+        .from(artworks)
+        .where(eq(artworks.categoryId, input.id));
+      if (counts.live > 0) {
+        const n = counts.live;
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: `${n} ${plural(n, "piece still belongs", "pieces still belong")} here. Move ${plural(n, "it", "them")} to another category first.`,
+        });
+      }
+      if (counts.deleted > 0) {
+        const n = counts.deleted;
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: `${n} deleted ${plural(n, "piece still belongs", "pieces still belong")} here. Restore and move ${plural(n, "it", "them")}, or delete ${plural(n, "it", "them")} for good.`,
+        });
+      }
+      await tx.delete(categories).where(eq(categories.id, input.id));
+      return { id: input.id };
+    }),
+  ),
 
   listPublic: publicProcedure.query(async () =>
     db

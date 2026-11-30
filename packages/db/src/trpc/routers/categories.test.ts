@@ -247,3 +247,31 @@ describe("categories.delete while the menu links to it", () => {
     );
   });
 });
+
+describe("categories.delete and menu.save", () => {
+  it("wait for each other, so a delete cannot slip past a menu save that links the category", async () => {
+    const c = await category("Race");
+    const [before] = await db.select().from(siteMenu).where(eq(siteMenu.id, 1));
+    let deleting: Promise<unknown> | undefined;
+    try {
+      await db.transaction(async (tx) => {
+        // Stand in for a menu save in another tab that is mid-way.
+        await tx.select().from(siteMenu).where(eq(siteMenu.id, 1)).for("update");
+        deleting = caller.categories.delete({ id: c.id }).then(
+          () => "deleted",
+          (err) => err,
+        );
+        await new Promise((r) => setTimeout(r, 300));
+        await tx
+          .update(siteMenu)
+          .set({ items: [{ label: "race", target: { type: "category", id: c.id } }] })
+          .where(eq(siteMenu.id, 1));
+      });
+      expect(await deleting).toMatchObject({ code: "CONFLICT" });
+      expect(await db.select().from(categories).where(eq(categories.id, c.id))).toHaveLength(1);
+    } finally {
+      await deleting;
+      await db.update(siteMenu).set({ items: before.items, button: before.button }).where(eq(siteMenu.id, 1));
+    }
+  });
+});
