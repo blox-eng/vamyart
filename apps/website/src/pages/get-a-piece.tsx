@@ -327,5 +327,5 @@ export default function GetAPiece({ site }: { site: any }) {
 
 export async function getStaticProps() {
     const { loadSite } = await import('../utils/load-site');
-    return { props: { site: await loadSite() } };
+    return { props: { site: await loadSite() }, revalidate: 3600 };
 }
