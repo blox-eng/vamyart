@@ -79,8 +79,9 @@ export function NewCritique({ onCreated }: { onCreated: (id: string) => void }) 
     if (!upload) return;
     setBusy(true);
     try {
-      const contentType = upload.blob.type as "image/jpeg" | "image/png" | "image/webp";
       const photo = gains ? await whiteBalancedBlob(upload.blob, gains) : upload.blob;
+      // Safari re-encodes WebP as PNG, so the label comes from the bytes we send.
+      const contentType = photo.type as "image/jpeg" | "image/png" | "image/webp";
       const { path, token } = await createUploadUrl.mutateAsync({ contentType });
       const { error } = await createClient().storage.from("critique-uploads").uploadToSignedUrl(path, token, photo, { contentType });
       if (error) throw error;

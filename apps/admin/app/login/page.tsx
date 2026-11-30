@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { createClient } from "../../lib/supabase/client";
 
 export default function LoginPage() {
@@ -9,7 +8,6 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const router = useRouter();
   const supabase = createClient();
 
   useEffect(() => {
@@ -29,8 +27,9 @@ export default function LoginPage() {
       setLoading(false);
     } else {
       sessionStorage.setItem("vamy-admin-just-logged-in", "1");
-      router.push("/auctions");
-      router.refresh();
+      // A full load: the studio gate may send a non-artist back here with ?denied,
+      // and only a fresh mount runs the check that explains why.
+      window.location.assign("/auctions");
     }
   }
 
