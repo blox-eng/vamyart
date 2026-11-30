@@ -6,7 +6,9 @@ import { db } from "../../client";
 import { artworks, categories, siteMenu } from "../../schema";
 import { slugify } from "./artworks";
 
-const RESERVED_SLUGS = ["api", "about", "letters", "order", "get-a-piece", "images", "_next", "studio", "gallery"];
+export const RESERVED_SLUGS = [
+  "api", "about", "letters", "order", "get-a-piece", "privacy", "terms", "404", "500", "images", "_next", "studio", "gallery",
+];
 const PAINTINGS_SLUG = "gallery";
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
