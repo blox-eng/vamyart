@@ -7,7 +7,7 @@ import { extractPalette, measure, whiteBalanceGains } from "@vamy/palette";
 import { trpc } from "@/lib/trpc";
 import { createClient } from "@/lib/supabase/client";
 import { resizeImageForUpload } from "@/lib/image/resize";
-import { loadPixels, withWhiteBalance, type Pixels } from "@/lib/image/pixels";
+import { loadPixels, whiteBalancedBlob, withWhiteBalance, type Pixels } from "@/lib/image/pixels";
 import { useToast } from "@/components/ui/toast";
 
 type CreateInput = inferRouterInputs<AppRouter>["critique"]["create"];
@@ -80,8 +80,9 @@ export function NewCritique({ onCreated }: { onCreated: (id: string) => void }) 
     setBusy(true);
     try {
       const contentType = upload.blob.type as "image/jpeg" | "image/png" | "image/webp";
+      const photo = gains ? await whiteBalancedBlob(upload.blob, gains) : upload.blob;
       const { path, token } = await createUploadUrl.mutateAsync({ contentType });
-      const { error } = await createClient().storage.from("critique-uploads").uploadToSignedUrl(path, token, upload.blob, { contentType });
+      const { error } = await createClient().storage.from("critique-uploads").uploadToSignedUrl(path, token, photo, { contentType });
       if (error) throw error;
       const { id } = await create.mutateAsync({
         storagePath: path,
