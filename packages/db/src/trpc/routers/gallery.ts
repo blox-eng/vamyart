@@ -1,7 +1,9 @@
 import { z } from "zod";
+import { and, eq } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
-import { router, publicProcedure } from "../index";
+import { router, publicProcedure, protectedProcedure } from "../index";
 import { db } from "../../client";
+import { categories, siteMenu } from "../../schema";
 import { collectionCoverUrl } from "./collections";
 import {
   allOrder,
@@ -9,9 +11,11 @@ import {
   landingOrder,
   pieceAltText,
   publicFilters,
+  wallHeading,
   type OrderCollection,
   type OrderPiece,
 } from "../../services/gallery";
+import { wallPath } from "../../services/site-menu";
 import { isPieceSold, pieceSoldAt } from "../../services/variant-sold";
 
 export type GalleryImage = { url: string; width: number | null; height: number | null; alt: string };
@@ -20,13 +24,18 @@ export type GalleryPiece = {
   title: string;
   excerpt: string | null;
   medium: string | null;
+  year: number | null;
+  editionSize: number | null;
   sold: boolean;
   soldAt: string | null;
   image: GalleryImage | null;
 };
 
+const bySortOrder = (a: { sortOrder: number; title: string }, b: { sortOrder: number; title: string }) =>
+  a.sortOrder - b.sortOrder || a.title.localeCompare(b.title);
+
 async function loadGallery() {
-  const [collectionRows, pieceRows] = await Promise.all([
+  const [collectionRows, pieceRows, categoryRows, menuRow] = await Promise.all([
     db.query.collections.findMany({
       with: { pieces: { orderBy: (ac, { asc }) => [asc(ac.sortOrder)] } },
     }),
@@ -36,7 +45,10 @@ async function loadGallery() {
         product: { with: { variants: true } },
       },
     }),
+    db.select().from(categories),
+    db.query.siteMenu.findFirst({ where: eq(siteMenu.id, 1) }),
   ]);
+  const categoryById = new Map(categoryRows.map((c) => [c.id, c]));
 
   const orderCollections: OrderCollection[] = collectionRows.map((c) => ({
     id: c.id,
@@ -51,7 +63,8 @@ async function loadGallery() {
   }));
   const orderPieces: OrderPiece[] = pieceRows.map((a) => ({
     id: a.id,
-    published: a.published,
+    categoryId: a.categoryId,
+    published: a.published && (categoryById.get(a.categoryId)?.published ?? false),
     deleted: a.deletedAt != null,
     sortOrder: a.sortOrder,
     title: a.title,
@@ -70,6 +83,8 @@ async function loadGallery() {
           title: a.title.trim(),
           excerpt: a.excerpt,
           medium: a.medium,
+          year: a.year,
+          editionSize: a.editionSize,
           sold: isPieceSold(a.status, variants),
           soldAt: pieceSoldAt(variants)?.toISOString() ?? null,
           image:
@@ -87,7 +102,22 @@ async function loadGallery() {
   );
 
   const toPieces = (ids: string[]) => ids.map((id) => piecesById.get(id)!);
-  return { collectionRows, orderCollections, orderPieces, toPieces };
+  const menuItems = menuRow?.items ?? [];
+  const publishedCategories = categoryRows.filter((c) => c.published).sort(bySortOrder);
+  const piecesOf = (categoryId: string) => orderPieces.filter((p) => p.categoryId === categoryId);
+  const publishedPieceSlugs = pieceRows
+    .filter((a, i) => orderPieces[i].published && !orderPieces[i].deleted)
+    .map((a) => a.slug);
+  return {
+    collectionRows,
+    orderCollections,
+    orderPieces,
+    toPieces,
+    menuItems,
+    publishedCategories,
+    piecesOf,
+    publishedPieceSlugs,
+  };
 }
 
 export const galleryRouter = router({
@@ -97,13 +127,39 @@ export const galleryRouter = router({
   }),
 
   wall: publicProcedure
-    .input(z.object({ collectionSlug: z.string().min(1).optional() }))
+    .input(z.object({ categorySlug: z.string().min(1).default("gallery"), collectionSlug: z.string().min(1).optional() }))
     .query(async ({ input }) => {
-      const { collectionRows, orderCollections, orderPieces, toPieces } = await loadGallery();
-      const filters = publicFilters(orderCollections, orderPieces);
+      // Scanners hit every address; turn them away with one small query.
+      const [known] = await db
+        .select({ id: categories.id })
+        .from(categories)
+        .where(and(eq(categories.slug, input.categorySlug), eq(categories.published, true)));
+      if (!known) throw new TRPCError({ code: "NOT_FOUND", message: "Wall not found" });
+
+      const { collectionRows, orderCollections, toPieces, menuItems, publishedCategories, piecesOf } =
+        await loadGallery();
+      const category = publishedCategories.find((c) => c.slug === input.categorySlug);
+      if (!category) throw new TRPCError({ code: "NOT_FOUND", message: "Wall not found" });
+
+      const wallPieces = piecesOf(category.id);
+      const filters = publicFilters(orderCollections, wallPieces);
+      const categoryInfo = {
+        slug: category.slug,
+        title: category.title,
+        kind: category.kind,
+        heading: wallHeading(menuItems, category),
+        seoTitle: category.seoTitle,
+        seoDescription: category.seoDescription,
+        wallPath: wallPath(category.slug),
+      };
 
       if (!input.collectionSlug) {
-        return { pieces: toPieces(allOrder(orderCollections, orderPieces)), filters, collection: null };
+        return {
+          pieces: toPieces(allOrder(orderCollections, wallPieces)),
+          filters,
+          collection: null,
+          category: categoryInfo,
+        };
       }
 
       const slug = input.collectionSlug;
@@ -111,7 +167,7 @@ export const galleryRouter = router({
       const ordered = orderCollections.find((c) => c.slug === slug);
       if (!row || !ordered) throw new TRPCError({ code: "NOT_FOUND", message: "Collection not found" });
 
-      const pieces = toPieces(collectionOrder(ordered, orderPieces));
+      const pieces = toPieces(collectionOrder(ordered, wallPieces));
       return {
         pieces,
         filters,
@@ -123,6 +179,39 @@ export const galleryRouter = router({
           seoDescription: row.seoDescription,
           coverUrl: collectionCoverUrl(row.coverImagePath, null) ?? pieces[0]?.image?.url ?? null,
         },
+        category: categoryInfo,
       };
     }),
+
+  paths: publicProcedure.query(async () => {
+    const { orderCollections, publishedCategories, piecesOf } = await loadGallery();
+    return {
+      walls: publishedCategories.map((c) => wallPath(c.slug)),
+      collections: publishedCategories.flatMap((c) =>
+        publicFilters(orderCollections, piecesOf(c.id)).map((f) => ({
+          categorySlug: c.slug,
+          collectionSlug: f.slug,
+          path: `${wallPath(c.slug)}collections/${f.slug}/`,
+          updatedAt: f.updatedAt,
+        }))
+      ),
+    };
+  }),
+
+  allPublicPaths: protectedProcedure.query(async () => {
+    const { orderCollections, publishedCategories, piecesOf, publishedPieceSlugs } = await loadGallery();
+    const walls = publishedCategories.map((c) => wallPath(c.slug));
+    const collectionPages = publishedCategories.flatMap((c) =>
+      publicFilters(orderCollections, piecesOf(c.id)).map((f) => `${wallPath(c.slug)}collections/${f.slug}/`)
+    );
+    return [
+      "/",
+      "/about/",
+      "/get-a-piece/",
+      "/letters/welcome/",
+      ...walls,
+      ...collectionPages,
+      ...publishedPieceSlugs.map((slug) => `/gallery/${slug}/`),
+    ];
+  }),
 });

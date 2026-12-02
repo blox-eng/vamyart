@@ -3,6 +3,7 @@ import { inArray } from "drizzle-orm";
 import { checkoutRouter } from "./checkout";
 import { db } from "../../client";
 import { productVariants, products, artworks } from "../../schema";
+import { paintingCategoryId } from "../../test-utils/category";
 
 // Not mounted on the public API (#63); called directly so its rules stay tested.
 const createCaller = checkoutRouter.createCaller;
@@ -16,7 +17,7 @@ const createdVariantIds: string[] = [];
 async function seedArtworkAndProduct() {
   const [aw] = await db
     .insert(artworks)
-    .values({ slug: `checkout-${Date.now()}-${Math.random()}`, title: "T" })
+    .values({ slug: `checkout-${Date.now()}-${Math.random()}`, title: "T", categoryId: await paintingCategoryId() })
     .returning();
   const [p] = await db
     .insert(products)

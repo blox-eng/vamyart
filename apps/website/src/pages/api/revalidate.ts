@@ -1,6 +1,10 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { timingSafeEqual, createHash } from "crypto";
 import { normalizeRevalidatePath } from "../../utils/revalidate-path";
+import { runLimited } from "../../utils/run-limited";
+
+// Each regeneration reads the database; the pooler drops connections when a whole site regenerates at once.
+export const MAX_CONCURRENT_REVALIDATIONS = 3;
 
 function secretsMatch(a: string, b: string): boolean {
   const ha = createHash("sha256").update(a).digest();
@@ -37,10 +41,9 @@ export default async function handler(
   }
   const paths = [...new Set(normalized as string[])];
 
-  try {
-    await Promise.all(paths.map((path) => res.revalidate(path)));
-    return res.json({ revalidated: true, paths });
-  } catch (err) {
-    return res.status(500).json({ error: "Revalidation failed", detail: String(err) });
+  const failures = await runLimited(paths, MAX_CONCURRENT_REVALIDATIONS, (path) => res.revalidate(path));
+  if (failures.length > 0) {
+    return res.status(500).json({ error: "Revalidation failed", detail: String(failures[0]) });
   }
+  return res.json({ revalidated: true, paths });
 }

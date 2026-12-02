@@ -8,6 +8,7 @@ describe('CollectionLinks', () => {
         const html = renderToString(
             <dl>
                 <CollectionLinks
+                    wallPath="/gallery/"
                     collections={[
                         { slug: 'photography', title: 'Photography' },
                         { slug: 'oil-on-canvas', title: 'Oil on canvas' },
@@ -22,6 +23,6 @@ describe('CollectionLinks', () => {
     });
 
     it('renders nothing for a piece in no public collection', () => {
-        expect(renderToString(<CollectionLinks collections={[]} />)).toBe('');
+        expect(renderToString(<CollectionLinks wallPath="/gallery/" collections={[]} />)).toBe('');
     });
 });

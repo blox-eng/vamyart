@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { eq, and, ne, inArray } from "drizzle-orm";
+import { eq, and, ne, inArray, asc } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { router, publicProcedure, protectedProcedure } from "../index";
 import { db } from "../../client";
@@ -7,8 +7,20 @@ import { pieceAltText } from "../../services/gallery";
 import { isPieceSold, pieceSoldAt } from "../../services/variant-sold";
 import { orientationOf, parseDimensionsCm } from "../../services/dimensions";
 import { publicProducts } from "../../services/public-products";
-import { artworks, products, productVariants, orders, auctions } from "../../schema";
+import { artworks, categories, products, productVariants, orders, auctions } from "../../schema";
 import { publicPalette } from "../../services/public-palette";
+import { wallPath } from "../../services/site-menu";
+
+async function firstPaintingCategoryId(): Promise<string> {
+  const [row] = await db
+    .select({ id: categories.id })
+    .from(categories)
+    .where(eq(categories.kind, "painting"))
+    .orderBy(asc(categories.sortOrder), asc(categories.title))
+    .limit(1);
+  if (!row) throw new TRPCError({ code: "BAD_REQUEST", message: "Create a painting category first." });
+  return row.id;
+}
 
 export function slugify(input: string): string {
   return input
@@ -48,6 +60,9 @@ const contentFields = {
   sortOrder: z.number().int().optional(),
   seoTitle: z.string().nullable().optional(),
   seoDescription: z.string().nullable().optional(),
+  categoryId: z.string().uuid().optional(),
+  printProcess: z.string().trim().nullable().optional(),
+  editionSize: z.number().int().positive().nullable().optional(),
 };
 
 // Throws CONFLICT if slug is taken by a different artwork.
@@ -74,6 +89,7 @@ export const artworksRouter = router({
   create: protectedProcedure
     .input(z.object(contentFields))
     .mutation(async ({ input }) => {
+      const categoryId = input.categoryId ?? (await firstPaintingCategoryId());
       const slug = slugify(input.slug ?? input.title);
       if (!slug) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Could not derive a slug from the title." });
@@ -84,6 +100,7 @@ export const artworksRouter = router({
         .values({
           slug,
           title: input.title,
+          categoryId,
           year: input.year ?? null,
           medium: input.medium ?? null,
           dimensions: input.dimensions ?? null,
@@ -94,6 +111,8 @@ export const artworksRouter = router({
           sortOrder: input.sortOrder ?? 0,
           seoTitle: input.seoTitle ?? null,
           seoDescription: input.seoDescription ?? null,
+          printProcess: input.printProcess || null,
+          editionSize: input.editionSize ?? null,
         })
         .returning();
       return a;
@@ -111,6 +130,12 @@ export const artworksRouter = router({
         }
         await assertSlugFree(normalized, id);
         fields.slug = normalized;
+      }
+      if (input.categoryId !== undefined) {
+        const [category] = await db.select({ id: categories.id }).from(categories).where(eq(categories.id, input.categoryId));
+        if (!category) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "That category no longer exists. Pick another one." });
+        }
       }
       const [a] = await db
         .update(artworks)
@@ -215,14 +240,16 @@ export const artworksRouter = router({
           orderBy: (img, { asc }) => [asc(img.sortOrder)],
         },
         collections: { with: { collection: true } },
+        category: { columns: { slug: true, published: true } },
       },
     });
-    return rows.map((a) => {
+    return rows.filter((a) => a.category.published).map((a) => {
       const primary = a.images.find((img) => img.isPrimary) ?? a.images[0] ?? null;
       return {
         id: a.id,
         slug: a.slug,
         title: a.title,
+        categorySlug: a.category.slug,
         excerpt: a.excerpt,
         medium: a.medium,
         dimensions: a.dimensions,
@@ -254,9 +281,10 @@ export const artworksRouter = router({
           images: { orderBy: (img, { asc }) => [asc(img.sortOrder)] },
           product: { with: { variants: true, shippingMethod: true } },
           auction: true,
+          category: true,
         },
       });
-      if (!a || !a.published || a.deletedAt) return null;
+      if (!a || !a.published || a.deletedAt || !a.category.published) return null;
       const primary = a.images.find((img) => img.isPrimary) ?? a.images[0] ?? null;
       const imageUrl = (storagePath: string) =>
         `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/artwork-images/${storagePath}`;
@@ -267,6 +295,14 @@ export const artworksRouter = router({
         year: a.year,
         medium: a.medium,
         dimensions: a.dimensions,
+        printProcess: a.printProcess,
+        editionSize: a.editionSize,
+        category: {
+          slug: a.category.slug,
+          title: a.category.title,
+          kind: a.category.kind,
+          wallPath: wallPath(a.category.slug),
+        },
         dimensionsCm: parseDimensionsCm(a.dimensions, orientationOf(primary?.width, primary?.height)),
         status: a.status,
         sold: isPieceSold(a.status, a.product.flatMap((p) => p.variants)),

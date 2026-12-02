@@ -2,15 +2,18 @@ import { describe, it, expect } from "vitest";
 import {
   publicFilters,
   allOrder,
+  collectionOrder,
   landingOrder,
   aspectOf,
   pieceAltText,
+  wallHeading,
   type OrderCollection,
   type OrderPiece,
 } from "./gallery";
 
 const piece = (id: string, o: Partial<OrderPiece> = {}): OrderPiece => ({
   id,
+  categoryId: "paintings",
   published: true,
   deleted: false,
   sortOrder: 0,
@@ -114,5 +117,40 @@ describe("pieceAltText", () => {
       "Silence, Oil on canvas, by Maeve Vamy"
     );
     expect(pieceAltText({ altText: null, title: "Silence", medium: "  " })).toBe("Silence, by Maeve Vamy");
+  });
+});
+
+describe("walls per category", () => {
+  const pieces = [piece("oil"), piece("print", { categoryId: "photographs" })];
+  const cols = [col("mixed", ["oil", "print"])];
+  const wall = (categoryId: string) => pieces.filter((p) => p.categoryId === categoryId);
+
+  it("shows a collection as a filter on each wall that has a piece in it", () => {
+    expect(publicFilters(cols, wall("paintings")).map((f) => f.slug)).toEqual(["mixed"]);
+    expect(publicFilters(cols, wall("photographs")).map((f) => f.slug)).toEqual(["mixed"]);
+  });
+
+  it("keeps only that wall's pieces in a collection", () => {
+    expect(collectionOrder(cols[0], wall("photographs"))).toEqual(["print"]);
+    expect(allOrder(cols, wall("paintings"))).toEqual(["oil"]);
+  });
+
+  it("drops a piece whose published flag was folded false from the landing", () => {
+    const folded = [piece("oil"), piece("print", { categoryId: "photographs", published: false })];
+    expect(landingOrder(cols, folded)).toEqual(["oil"]);
+  });
+});
+
+describe("wallHeading", () => {
+  const menu = [
+    { label: "in the studio", target: { type: "page" as const, path: "/about" as const } },
+    { label: "on the wall", target: { type: "category" as const, id: "paintings" } },
+    { label: "again", target: { type: "category" as const, id: "paintings" } },
+  ];
+  it("uses the label of the first menu item pointing at the category", () => {
+    expect(wallHeading(menu, { id: "paintings", title: "Paintings" })).toBe("on the wall");
+  });
+  it("falls back to the category title", () => {
+    expect(wallHeading(menu, { id: "photographs", title: "Photographs" })).toBe("Photographs");
   });
 });

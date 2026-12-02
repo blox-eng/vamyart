@@ -17,6 +17,10 @@ const artwork = {
   deletedAt: null,
   palette,
   showPalette: false,
+  categoryId: "c1",
+  printProcess: "pigment print",
+  editionSize: 5,
+  category: { slug: "gallery", title: "Paintings", kind: "painting", published: true },
   images: [],
   product: [],
   auction: null,
@@ -92,5 +96,20 @@ describe("the studio hides a palette without replacing it", () => {
     expect(writes).toHaveLength(1);
     expect(writes[0]).toMatchObject({ showPalette: false });
     expect(writes[0]).not.toHaveProperty("palette");
+  });
+});
+
+describe("products' public artwork row", () => {
+  it("adds only the photo facts and the category id", async () => {
+    const { id, slug, title, published, deletedAt, categoryId, printProcess, editionSize, updatedAt } = artwork;
+    const allowed = { id, slug, title, published, deletedAt, categoryId, printProcess, editionSize, updatedAt };
+    for (const row of [
+      (await visitor.products.getFeatured())?.artwork,
+      (await visitor.products.getByArtworkSlug({ slug: "night" }))?.artwork,
+    ]) {
+      expect(row).toMatchObject(allowed);
+      expect(row).not.toHaveProperty("palette");
+      expect(row).toMatchObject({ printProcess: "pigment print", editionSize: 5 });
+    }
   });
 });

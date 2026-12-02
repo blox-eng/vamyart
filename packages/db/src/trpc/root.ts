@@ -16,6 +16,8 @@ import { collectionsRouter } from "./routers/collections";
 import { galleryRouter } from "./routers/gallery";
 import { critiqueRouter } from "./routers/critique";
 import { paintsRouter } from "./routers/paints";
+import { categoriesRouter } from "./routers/categories";
+import { menuRouter } from "./routers/menu";
 
 // No checkout router: sales go by invoice and bank transfer, since card payments need a fiscal device (Н-18, #63).
 export const appRouter = router({
@@ -36,6 +38,8 @@ export const appRouter = router({
   certificates: certificatesRouter,
   critique: critiqueRouter,
   paints: paintsRouter,
+  categories: categoriesRouter,
+  menu: menuRouter,
 });
 
 export type AppRouter = typeof appRouter;

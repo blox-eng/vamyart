@@ -1,32 +1,46 @@
 import { describe, it, expect } from "vitest";
 import { collectionRevalidatePaths, pieceRevalidatePaths } from "./revalidate-paths";
 
+const walls = ["/gallery/", "/photographs/"];
+
 describe("collectionRevalidatePaths", () => {
-  it("covers home, gallery and every collection page", () => {
-    expect(collectionRevalidatePaths(["oil", "photography"])).toEqual([
+  it("covers home, every wall and each collection page on each wall", () => {
+    expect(collectionRevalidatePaths(["oil", "sofia"], walls)).toEqual([
       "/",
       "/gallery/",
+      "/photographs/",
       "/gallery/collections/oil/",
-      "/gallery/collections/photography/",
+      "/gallery/collections/sofia/",
+      "/photographs/collections/oil/",
+      "/photographs/collections/sofia/",
     ]);
   });
 
   it("works with no collections", () => {
-    expect(collectionRevalidatePaths([])).toEqual(["/", "/gallery/"]);
+    expect(collectionRevalidatePaths([], ["/gallery/"])).toEqual(["/", "/gallery/"]);
   });
 });
 
 describe("pieceRevalidatePaths", () => {
-  it("adds the piece page after home, gallery and collection pages", () => {
-    expect(pieceRevalidatePaths("blue-hour", ["oil"])).toEqual([
+  it("refreshes both walls, their collection pages, the piece and home", () => {
+    const paths = pieceRevalidatePaths("fog", ["sofia"], walls);
+    expect(paths).toEqual(
+      expect.arrayContaining([
+        "/",
+        "/gallery/",
+        "/photographs/",
+        "/gallery/collections/sofia/",
+        "/photographs/collections/sofia/",
+        "/gallery/fog/",
+      ]),
+    );
+  });
+
+  it("omits the piece page for whole-wall operations", () => {
+    expect(pieceRevalidatePaths(null, ["oil"], ["/gallery/"])).toEqual([
       "/",
       "/gallery/",
       "/gallery/collections/oil/",
-      "/gallery/blue-hour/",
     ]);
-  });
-
-  it("omits the piece page for whole-gallery operations", () => {
-    expect(pieceRevalidatePaths(null, ["oil"])).toEqual(["/", "/gallery/", "/gallery/collections/oil/"]);
   });
 });

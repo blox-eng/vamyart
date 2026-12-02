@@ -4,8 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { deltaE, mixParts, recipeText, solveRecipe, type Paint, type Recipe, type Swatch } from "@vamy/palette";
 import { trpc } from "@/lib/trpc";
 import { useToast } from "@/components/ui/toast";
-import { revalidatePaths } from "@/lib/revalidate";
 import { pieceRevalidatePaths } from "@/lib/revalidate-paths";
+import { useRevalidateFor } from "@/lib/use-wall-paths";
 import { matchesPaint, type PaintRow } from "./PaintsPanel";
 
 const MAX_SWATCHES = 12;
@@ -36,6 +36,7 @@ export const partCount = (typed: string) => Math.max(1, Math.min(20, Math.round(
 export function PaletteEditor({ initial, artworkId: initialArtworkId }: { initial: Swatch[]; artworkId: string | null }) {
   const toast = useToast();
   const utils = trpc.useUtils();
+  const revalidateFor = useRevalidateFor();
   const { data: paints } = trpc.paints.list.useQuery();
   const { data: pieces } = trpc.artworks.list.useQuery();
   const save = trpc.critique.savePalette.useMutation();
@@ -68,7 +69,7 @@ export function PaletteEditor({ initial, artworkId: initialArtworkId }: { initia
     try {
       const swatches = rows.map(({ key: _key, solve: _solve, ...s }) => s);
       const { slug } = await save.mutateAsync({ artworkId: piece.id, palette: { swatches }, showPalette: show });
-      await Promise.all([revalidatePaths(pieceRevalidatePaths(slug, [])), utils.artworks.list.invalidate()]);
+      await Promise.all([revalidateFor((walls) => pieceRevalidatePaths(slug, [], walls)), utils.artworks.list.invalidate()]);
       setShowChoice(null);
       toast(show ? "Palette saved and shown on the piece page" : "Palette saved (hidden on the website)", "success");
     } catch (e) {

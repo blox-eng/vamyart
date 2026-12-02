@@ -12,7 +12,11 @@ const nextConfig = {
     ],
     // The collections index was retired: collections are filters on the wall.
     async redirects() {
-        return [{ source: '/gallery/collections/', destination: '/gallery/', permanent: true }];
+        return [
+            { source: '/gallery/collections/', destination: '/gallery/', permanent: true },
+            // Its photograph moved to the Photographs category (#66).
+            { source: '/gallery/collections/photography/', destination: '/photographs/', permanent: true },
+        ];
     },
     // Workspace packages expose TypeScript source — transpile through Next.js's SWC pipeline.
     transpilePackages: ['@vamy/ui', '@vamy/db'],

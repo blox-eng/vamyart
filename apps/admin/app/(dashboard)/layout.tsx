@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutGrid, ShoppingBag, ImageIcon, Mail, Truck, Megaphone, LogOut, Menu, X, Users, Award, Layers, Palette } from "lucide-react";
+import { LayoutGrid, ShoppingBag, ImageIcon, Mail, Truck, Megaphone, LogOut, Menu, X, Users, Award, Layers, Palette, Shapes, ListOrdered } from "lucide-react";
 import { createClient } from "../../lib/supabase/client";
 import { ToastProvider, useToast } from "@/components/ui/toast";
 import React, { useEffect, useRef, useState } from "react";
@@ -22,6 +22,8 @@ const navItems = [
   { href: "/auctions",  label: "Auctions",      icon: LayoutGrid },
   { href: "/orders",    label: "Sales",          icon: ShoppingBag },
   { href: "/artworks",  label: "Pieces",         icon: ImageIcon },
+  { href: "/categories", label: "Categories",   icon: Shapes },
+  { href: "/menu",      label: "Menu",           icon: ListOrdered },
   { href: "/collections", label: "Collections",  icon: Layers },
   { href: "/critique",  label: "Critique",       icon: Palette },
   { href: "/certificates", label: "Certificates", icon: Award },

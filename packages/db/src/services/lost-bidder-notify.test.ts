@@ -3,6 +3,7 @@ import { inArray, eq } from "drizzle-orm";
 import { db } from "../client";
 import { artworks, auctions, bids, contacts } from "../schema";
 import { notifyLostBidders } from "./lost-bidder-notify";
+import { paintingCategoryId } from "../test-utils/category";
 
 // These tests use the real Resend SDK over a stubbed fetch, so no request leaves (#67).
 vi.unmock("resend");
@@ -40,7 +41,7 @@ async function seedAuction(opts: {
   const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const [artwork] = await db
     .insert(artworks)
-    .values({ slug: `lbn-${suffix}`, title: opts.title ?? `Lost Bidder Piece ${suffix}` })
+    .values({ slug: `lbn-${suffix}`, title: opts.title ?? `Lost Bidder Piece ${suffix}`, categoryId: await paintingCategoryId() })
     .returning();
   artworkIds.push(artwork!.id);
 

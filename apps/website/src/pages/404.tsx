@@ -28,6 +28,6 @@ export default function NotFound({ site }: { site: any }) {
 }
 
 export async function getStaticProps() {
-    const { allContent } = await import('../utils/local-content');
-    return { props: { site: allContent().props.site } };
+    const { loadSite } = await import('../utils/load-site');
+    return { props: { site: await loadSite() }, revalidate: 3600 };
 }

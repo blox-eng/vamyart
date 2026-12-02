@@ -8,8 +8,8 @@ import { useToast } from "@/components/ui/toast";
 import { SkeletonTable } from "@/components/ui/skeleton";
 import { createClient } from "@/lib/supabase/client";
 import { CoverCropModal } from "./CoverCropModal";
-import { revalidatePaths } from "@/lib/revalidate";
 import { collectionRevalidatePaths } from "@/lib/revalidate-paths";
+import { useRevalidateFor } from "@/lib/use-wall-paths";
 
 type CollectionRow = inferRouterOutputs<AppRouter>["collections"]["list"][number];
 
@@ -17,9 +17,10 @@ export default function CollectionsPage() {
   const toast = useToast();
   const { data: collectionList, refetch, isLoading: collectionsLoading } = trpc.collections.list.useQuery();
   const slugs = () => (collectionList ?? []).map((c) => c.slug);
+  const revalidateFor = useRevalidateFor();
   const create = trpc.collections.create.useMutation({
     onSuccess: async (data) => {
-      await revalidatePaths(collectionRevalidatePaths([...slugs(), data.slug]));
+      await revalidateFor((walls) => collectionRevalidatePaths([...slugs(), data.slug], walls));
       refetch();
       toast("Collection created", "success");
     },
@@ -28,7 +29,7 @@ export default function CollectionsPage() {
   const update = trpc.collections.update.useMutation({
     onSuccess: async (data, vars) => {
       const old = (collectionList ?? []).find((c) => c.id === vars.id)?.slug;
-      await revalidatePaths(collectionRevalidatePaths([...slugs(), data.slug, ...(old ? [old] : [])]));
+      await revalidateFor((walls) => collectionRevalidatePaths([...slugs(), data.slug, ...(old ? [old] : [])], walls));
       refetch();
       toast("Collection updated", "success");
     },
@@ -36,7 +37,7 @@ export default function CollectionsPage() {
   });
   const del = trpc.collections.delete.useMutation({
     onSuccess: async () => {
-      await revalidatePaths(collectionRevalidatePaths(slugs()));
+      await revalidateFor((walls) => collectionRevalidatePaths(slugs(), walls));
       refetch();
       toast("Collection deleted", "success");
     },
@@ -44,7 +45,7 @@ export default function CollectionsPage() {
   });
   const reorder = trpc.collections.reorder.useMutation({
     onSuccess: async () => {
-      await revalidatePaths(collectionRevalidatePaths(slugs()));
+      await revalidateFor((walls) => collectionRevalidatePaths(slugs(), walls));
       refetch();
       toast("Order saved", "success");
     },
@@ -260,12 +261,13 @@ export default function CollectionsPage() {
 
 function CoverImageEditor({ collection, slugs, onUpdated }: { collection: CollectionRow; slugs: string[]; onUpdated: () => void }) {
   const toast = useToast();
+  const revalidateFor = useRevalidateFor();
   const [uploading, setUploading] = useState(false);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const createCoverUploadUrl = trpc.collections.createCoverUploadUrl.useMutation();
   const updateCover = trpc.collections.update.useMutation({
     onSuccess: async (data) => {
-      await revalidatePaths(collectionRevalidatePaths([...slugs, data.slug]));
+      await revalidateFor((walls) => collectionRevalidatePaths([...slugs, data.slug], walls));
       onUpdated();
       toast("Cover image updated", "success");
     },
@@ -362,11 +364,12 @@ function CoverImageEditor({ collection, slugs, onUpdated }: { collection: Collec
 
 function CollectionPieces({ collectionId, slugs, onSaved }: { collectionId: string; slugs: string[]; onSaved: () => void }) {
   const toast = useToast();
+  const revalidateFor = useRevalidateFor();
   const { data: artworkList, isLoading: artworksLoading } = trpc.artworks.list.useQuery();
   const { data: pieceIds, refetch: refetchPieceIds, isLoading: pieceIdsLoading } = trpc.collections.getPieceIds.useQuery({ collectionId });
   const setPieces = trpc.collections.setPieces.useMutation({
     onSuccess: async () => {
-      await revalidatePaths(collectionRevalidatePaths(slugs));
+      await revalidateFor((walls) => collectionRevalidatePaths(slugs, walls));
       refetchPieceIds();
       onSaved();
       toast("Pieces updated", "success");
