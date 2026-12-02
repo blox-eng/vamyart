@@ -9,12 +9,13 @@ import LazyImage from '../components/atoms/LazyImage';
 import { absoluteUrl, resolveSiteUrl } from '../utils/seo-utils';
 import { buildCommissionServiceJsonLd } from '../utils/structured-data';
 import JsonLd from '../components/atoms/JsonLd';
+import { Turnstile } from '../components/atoms/Turnstile';
 
 const STEPS = [
     { n: '01', label: 'Send your inquiry', text: 'Fill in the form — takes under a minute.' },
     { n: '02', label: 'Maeve gets back to you', text: 'Personally, within 2 working days.' },
     { n: '03', label: 'Discuss the details', text: 'Shipping, insurance, payment — all sorted together.' },
-    { n: '04', label: 'Secure payment', text: 'Via Stripe link — card, Apple Pay, Google Pay.' },
+    { n: '04', label: 'Invoice and bank transfer', text: 'Maeve sends an invoice; you pay by bank transfer.' },
     { n: '05', label: 'Packed with care', text: 'Museum-grade packaging, fully insured, dispatched within 30 days.' },
     { n: '06', label: 'Tracked shipping', text: 'Maeve will email tracking details once your piece is on its way.' },
     { n: '07', label: 'Certificate included', text: 'Signed certificate of authenticity and provenance documentation.' },
@@ -24,6 +25,7 @@ const STEPS = [
 export default function GetAPiece({ site }: { site: any }) {
     const router = useRouter();
     const pieceSlug = typeof router.query.piece === 'string' ? router.query.piece : '';
+    const variantName = typeof router.query.variant === 'string' ? router.query.variant : '';
 
     const { data: product, isLoading: isProductLoading } = trpc.products.getByArtworkSlug.useQuery(
         { slug: pieceSlug },
@@ -43,11 +45,19 @@ export default function GetAPiece({ site }: { site: any }) {
     const [message, setMessage] = React.useState('');
     const [terms, setTerms] = React.useState(false);
     const [status, setStatus] = React.useState<'idle' | 'success' | 'error'>('idle');
+    const [errorMessage, setErrorMessage] = React.useState('');
+    const [token, setToken] = React.useState('');
+    const [attempt, setAttempt] = React.useState(0);
 
     // Pre-fill piece field with artwork title when data arrives
     React.useEffect(() => {
         if (artwork?.title && !piece) setPiece(artwork.title);
     }, [artwork?.title]);
+
+    // "Ask to buy" on a piece page names the size or edition the buyer picked.
+    React.useEffect(() => {
+        if (variantName && !message) setMessage(`I'd like to buy: ${variantName}.`);
+    }, [variantName]);
 
     const createInquiry = trpc.inquiries.create.useMutation();
     // Published pieces drive the dropdown (DB-backed) — no hardcoded list.
@@ -61,12 +71,26 @@ export default function GetAPiece({ site }: { site: any }) {
             form.reportValidity();
             return;
         }
+        if (!token) {
+            setStatus('error');
+            setErrorMessage("Still checking you're not a bot. Try again in a moment.");
+            return;
+        }
         setStatus('idle');
         try {
-            await createInquiry.mutateAsync({ name, email, pieceInterest: piece, message: message || undefined });
+            await createInquiry.mutateAsync({
+                name,
+                email,
+                pieceInterest: piece,
+                message: message || undefined,
+                turnstileToken: token,
+            });
             setStatus('success');
-        } catch {
+        } catch (err) {
             setStatus('error');
+            setErrorMessage(err instanceof Error ? err.message : 'Something went wrong — please try again.');
+            setToken('');
+            setAttempt((n) => n + 1);
         }
     }
 
@@ -261,9 +285,11 @@ export default function GetAPiece({ site }: { site: any }) {
                                             </span>
                                         </label>
 
+                                        <Turnstile key={attempt} onToken={setToken} />
+
                                         {status === 'error' && (
                                             <div className="text-sm text-neg bg-neg/10 px-4 py-3 flex items-center justify-between gap-4">
-                                                <span>Something went wrong — please try again.</span>
+                                                <span>{errorMessage}</span>
                                                 <button
                                                     type="submit"
                                                     disabled={createInquiry.isPending || !terms}

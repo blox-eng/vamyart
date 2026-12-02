@@ -4,6 +4,9 @@ import { db } from "../client";
 import { artworks, auctions, bids, contacts } from "../schema";
 import { notifyLostBidders } from "./lost-bidder-notify";
 
+// These tests use the real Resend SDK over a stubbed fetch, so no request leaves (#67).
+vi.unmock("resend");
+
 const artworkIds: string[] = [];
 const auctionIds: string[] = [];
 const bidIds: string[] = [];
