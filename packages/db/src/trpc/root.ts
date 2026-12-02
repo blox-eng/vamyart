@@ -14,6 +14,8 @@ import { contactsRouter } from "./routers/contacts";
 import { certificatesRouter } from "./routers/certificates";
 import { collectionsRouter } from "./routers/collections";
 import { galleryRouter } from "./routers/gallery";
+import { critiqueRouter } from "./routers/critique";
+import { paintsRouter } from "./routers/paints";
 
 // No checkout router: sales go by invoice and bank transfer, since card payments need a fiscal device (Н-18, #63).
 export const appRouter = router({
@@ -32,6 +34,8 @@ export const appRouter = router({
   waitlist: waitlistRouter,
   contacts: contactsRouter,
   certificates: certificatesRouter,
+  critique: critiqueRouter,
+  paints: paintsRouter,
 });
 
 export type AppRouter = typeof appRouter;

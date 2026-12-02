@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { studioUserId } from "@/lib/studio-access";
 
 // Same-origin proxy for triggering website ISR revalidation.
 //
@@ -12,13 +13,12 @@ const WEBSITE_URL = process.env.NEXT_PUBLIC_WEBSITE_URL ?? "http://localhost:300
 const SECRET = process.env.REVALIDATION_SECRET ?? "";
 
 export async function POST(req: Request) {
-  // Auth gate: only an authenticated studio user may trigger revalidation.
-  // (The auth middleware excludes /api, so we check the session here.)
+  // The auth middleware excludes /api, so the studio gate runs here.
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) {
+  if (!studioUserId(user)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

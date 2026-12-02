@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { studioUserId } from "@/lib/studio-access";
 
 export async function middleware(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
@@ -31,12 +32,15 @@ export async function middleware(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   const isLoginPage = request.nextUrl.pathname === "/login";
+  const isArtist = studioUserId(user) !== null;
 
-  if (!user && !isLoginPage) {
-    return NextResponse.redirect(new URL("/login", request.url));
+  if (!isArtist && !isLoginPage) {
+    const login = new URL("/login", request.url);
+    if (user) login.searchParams.set("denied", "1");
+    return NextResponse.redirect(login);
   }
 
-  if (user && isLoginPage) {
+  if (isArtist && isLoginPage) {
     return NextResponse.redirect(new URL("/auctions", request.url));
   }
 
@@ -45,5 +49,5 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   // Skip Next.js internals, static files, and API routes (tRPC handles its own auth)
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/|\\.netlify/).*)"],
 };
