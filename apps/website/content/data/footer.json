@@ -14,7 +14,14 @@
         },
         {
             "type": "Social",
-            "altText": "Instagram link",
+            "altText": "Maeve Vamy's paintings on Instagram",
+            "url": "https://www.instagram.com/maeve_vamy_paintings",
+            "icon": "instagram",
+            "elementId": ""
+        },
+        {
+            "type": "Social",
+            "altText": "Maeve Vamy's photography on Instagram",
             "url": "https://www.instagram.com/maeve_vamy_art",
             "icon": "instagram",
             "elementId": ""
