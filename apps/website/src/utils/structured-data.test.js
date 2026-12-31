@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import footer from '../../content/data/footer.json';
 import { CHECKOUT_COUNTRIES, EU_CHECKOUT_COUNTRIES } from '@vamy/db/checkout-countries';
 import { buildPieceJsonLd, pieceOgProductTags } from './structured-data-piece';
 import {
@@ -274,5 +275,10 @@ describe('artist and store entities', () => {
   it('siteSameAs keeps web profiles once, drops mailto', () => {
     const site = { footer: { socialLinks: [{ url: 'https://instagram.com/x' }, { url: 'mailto:a@b.c' }] }, sameAs: ['https://instagram.com/x', 'https://artsy.net/x'] };
     expect(siteSameAs(site)).toEqual(['https://instagram.com/x', 'https://artsy.net/x']);
+  });
+  it('the site links both of Maeve\'s Instagram accounts: paintings and photography', () => {
+    const sameAs = siteSameAs({ footer });
+    expect(sameAs).toContain('https://www.instagram.com/maeve_vamy_paintings');
+    expect(sameAs).toContain('https://www.instagram.com/maeve_vamy_art');
   });
 });
